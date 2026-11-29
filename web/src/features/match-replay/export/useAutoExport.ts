@@ -137,7 +137,8 @@ export function useAutoExport(o: AutoExportInputs): { state: AutoExportState | n
 
   useEffect(() => {
     if (parsed === null || 'error' in parsed || startedRef.current) return
-    if (!o.exportScene || !o.videoExport || !o.videoExport.supported) return
+    // The scene is registered before its variant layer is posed: a run started then would leave the layer's objects out.
+    if (!o.exportScene || o.exportScene.layerPending || !o.videoExport || !o.videoExport.supported) return
     startedRef.current = true
     void launch(parsed, o.videoExport)
     // The launch reads only the refs and this render's values; the guards make a re-run

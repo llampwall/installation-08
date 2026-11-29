@@ -6,7 +6,12 @@
  * weighs in the loading bar from the start); its preparation waits for the posed map (`scene`),
  * whose baked light it reuses. Every step reports into `progress`. Absent (no variant, 404, or a
  * failed build), nothing; on failure, a warning and the map stays alone. Either way the hook
- * returns true once the layer is settled, so the load does not finish before it. The layer is
+ * returns true once the layer is settled, so the load does not finish before it.
+ *
+ * One case does not wait: a layer the server is still building (`building`). The map is open
+ * without it (the hook returns true at once, `progress.deferLayer`), and the layer is downloaded,
+ * prepared and posed on the open scene when its build is over; `progress.layerState` is what the
+ * view shows meanwhile. A layer that is ready, or being checked, holds the load as always. The layer is
  * removed when the scene or the path changes, and with the scene; a layer arriving after that is
  * never attached. The layer itself is session-cached by its served path (`sessionAssetCache3d`): a
  * reopened match with the same variant finds it already decoded, and nothing here disposes it
@@ -17,6 +22,7 @@ import { useEffect, useRef, useState } from 'react'
 import { fetchBVHCache, uploadBVHCache } from '@/lib/api/standalone'
 
 import type { LoadProgress3d } from '../model/loading3d_logic'
+import { noteStall } from '../model/playbackStall'
 import type { ReplayScene3d } from '../scene3d/replayScene3d'
 import { loadLayerModel } from '../scene3d/mapModel'
 import { mark, runWhenIdle, timedSync } from '../scene3d/perf3d'
@@ -34,15 +40,20 @@ type Prefetch = {
 
 /**
  * `variantPath`: the layer's URL once the server has it; `pending`: true while the server still
- * resolves or builds it (the load waits). Returns true once the layer is settled for `progress`.
+ * resolves or builds it (the load waits, unless `building`: the server is building it and the load
+ * goes on without it). Returns true once the layer no longer holds the load for `progress`: settled,
+ * or deferred.
  */
 export function useVariantLayer(
   scene: ReplayScene3d | null,
   variantPath: string | null,
   pending: boolean,
   progress: LoadProgress3d,
+  building = false,
 ): boolean {
   const [settledFor, setSettledFor] = useState<LoadProgress3d | null>(null)
+  // Deferred for the life of the progress, like `deferLayer`: the layer's own states after that do not hold the load again.
+  const [deferredFor, setDeferredFor] = useState<LoadProgress3d | null>(null)
   const prefetch = useRef<Prefetch | null>(null)
 
   // The download, before the map is posed. Skipped when the layer is already session-cached: a
@@ -64,8 +75,13 @@ export function useVariantLayer(
   // The preparation and the pose, once the map is posed.
   useEffect(() => {
     if (!variantPath) {
-      if (pending) progress.variantBuilding()
-      else {
+      if (pending) {
+        progress.variantBuilding()
+        if (building) {
+          progress.deferLayer()
+          setDeferredFor(progress)
+        }
+      } else {
         progress.variantNone()
         setSettledFor(progress)
       }
@@ -108,7 +124,11 @@ export function useVariantLayer(
           const resolvedLayer = layer
           // Not attached (unmounted meanwhile, or no map posed yet): the cache still holds the
           // layer unpinned, for a later try, instead of it being disposed here.
-          if (!alive || !timedSync('variant:attach', () => scene.attachLayer(resolvedLayer))) {
+          // The pose is one long task: on a scene already playing, the film must not run over it.
+          const poseStart = performance.now()
+          const posed = alive && timedSync('variant:attach', () => scene.attachLayer(resolvedLayer))
+          noteStall(poseStart, performance.now())
+          if (!posed) {
             // no-op
           } else {
             sessionAssetCache.acquire(key)
@@ -138,7 +158,7 @@ export function useVariantLayer(
       scene.detachLayer()
       sessionAssetCache.release(key)
     }
-  }, [scene, variantPath, pending, progress])
+  }, [scene, variantPath, pending, progress, building])
 
-  return settledFor === progress
+  return settledFor === progress || deferredFor === progress
 }

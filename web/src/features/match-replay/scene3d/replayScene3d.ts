@@ -30,6 +30,7 @@ import type { ReplayDocumentReady } from '@/lib/replay/replayNormalize'
 import type { Export3dSetup, ExportCamera3d, ExportExposure3d, ExportSubframe3d, ExportTag3d, Replay3DExportSource } from '../export/replay3dExportStore'
 import type { Action3dInputs } from './action3dInputs'
 import { Ground, InkCache } from './actionKit'
+import { easeFloorDrop } from './floorDropEase'
 import { buildActionScene } from './actionLayers3d'
 import type { ActionScene3d } from './actionScene3d'
 import type { SpartanArmory } from './armory3d'
@@ -181,6 +182,12 @@ export class ReplayScene3d implements Replay3DExportSource {
   inView: { key: string; name: string; rig: boolean } | null = null
   private readonly actionRoot = new THREE.Group()
   private feetDrop = 0
+  /** The drop the ground surfaces give now. `feetDrop` and `originAboveFloor` follow it: at once until the scene has drawn, then by a short glide (`stepFloorDrop`). */
+  private floorDropTarget = { feet: 0, origin: 0 }
+  /** The wall time of the last glide step; 0 at rest. */
+  private floorDropClock = 0
+  /** `render` has drawn at least one frame: what changes the floor after that is seen, and eased. */
+  private drawn = false
   private playTop = 0
   players: readonly { xuid: string; name: string }[] = []
   readonly profile = newProfile()
@@ -324,6 +331,7 @@ export class ReplayScene3d implements Replay3DExportSource {
       // The map's structure alone: the layer is posed later (`attachLayer`), which re-measures the
       // drop against the map and the layer so a Forge map's players land on the layer's floor.
       this.feetDrop = measureOriginAboveFloor(allPoints, this.groundSurfaces(), this.raycaster)
+      this.floorDropTarget.feet = this.feetDrop
     })
     this.scene.add(this.actionRoot); this.prepareAvatars()
   }
@@ -481,6 +489,9 @@ export class ReplayScene3d implements Replay3DExportSource {
     this.remeasureFloorDrop()
     this.top?.sync(this.ciel, this.mapRoots())
     this.padGlow?.setObjects(layerObjects(layer.root))
+    // A layer posed on a scene already drawn brings materials never drawn: start compiling their
+    // shaders now, as `primeFirstFrame` does under the loading screen, not at the first draw.
+    if (this.drawn) void this.renderer.compileAsync(this.scene, this.camera).catch(() => undefined)
     return true
   }
 
@@ -784,6 +795,7 @@ export class ReplayScene3d implements Replay3DExportSource {
   render(frame: number): PovStatus {
     if (this.exportScene.held) return this.lastStatus
     this.lastFrame = frame
+    this.stepFloorDrop()
     this.animateGlow((frame * this.msPerFrame) / 1000)
     let status: PovStatus = 'none'
     const p = this.profile
@@ -854,6 +866,7 @@ export class ReplayScene3d implements Replay3DExportSource {
     p.width = this.renderer.domElement.width
     p.height = this.renderer.domElement.height
     this.lastStatus = status
+    this.drawn = true
     return status
   }
 
@@ -915,7 +928,10 @@ export class ReplayScene3d implements Replay3DExportSource {
     passes.minimap.triangles = minimap.triangles
   }
 
-  beginExport(setup: Export3dSetup): void { this.exportScene.beginExport(setup) }
+  beginExport(setup: Export3dSetup): void {
+    this.snapFloorDrop() // the export renders its own frames: the floor it uses is the settled one
+    this.exportScene.beginExport(setup)
+  }
   redReticle(frame: number, allegiance: Pick<FilmAllegiance, 'ofXuid'>, held: HeldWeapon | null): boolean {
     return this.mode === 'fp' && readRedReticle({ tracks: this.tracks, frame, xuid: this.povXuid, camera: this.camera, drop: this.originAboveFloor, allegiance, surfaces: this.groundSurfaces(), raycaster: this.raycaster, riderAt: (xuid, f) => this.action?.riderAt(xuid, f) ?? null, range: held ? this.weaponModels?.reticleRange(held.weaponId, held.zoomLevel) ?? null : null })
   }
@@ -1053,6 +1069,7 @@ export class ReplayScene3d implements Replay3DExportSource {
     if (xuid === this.povXuid) return
     this.povXuid = xuid
     this.originAboveFloor = xuid && this.tracks ? measureOriginAboveFloor(this.tracks.allPoints(xuid), this.groundSurfaces(), this.raycaster) : 0
+    this.floorDropTarget.origin = this.originAboveFloor // a new point of view is a cut: no glide
     this.armsPlayerReady = null
   }
 
@@ -1315,8 +1332,34 @@ export class ReplayScene3d implements Replay3DExportSource {
   private remeasureFloorDrop(): void {
     const tracks = this.tracks
     if (!tracks) return
-    this.feetDrop = measureOriginAboveFloor(tracks.players.flatMap((p) => tracks.allPoints(p.xuid)), this.groundSurfaces(), this.raycaster)
-    this.originAboveFloor = this.povXuid ? measureOriginAboveFloor(tracks.allPoints(this.povXuid), this.groundSurfaces(), this.raycaster) : 0
+    this.floorDropTarget = {
+      feet: measureOriginAboveFloor(tracks.players.flatMap((p) => tracks.allPoints(p.xuid)), this.groundSurfaces(), this.raycaster),
+      origin: this.povXuid ? measureOriginAboveFloor(tracks.allPoints(this.povXuid), this.groundSurfaces(), this.raycaster) : 0,
+    }
+    // Before the first drawn frame the new floor is simply the floor. After it, a layer arriving
+    // (or leaving) moves the eye and the bodies by up to the canvas ground's depth: they glide.
+    if (!this.drawn) this.snapFloorDrop()
+  }
+
+  /** snapFloorDrop puts the drop on its target at once. */
+  private snapFloorDrop(): void {
+    this.feetDrop = this.floorDropTarget.feet
+    this.originAboveFloor = this.floorDropTarget.origin
+    this.floorDropClock = 0
+  }
+
+  /** stepFloorDrop moves the drop toward its target by the wall time since the last frame (at most 100 ms: a long task is not a jump). */
+  private stepFloorDrop(): void {
+    const { feet, origin } = this.floorDropTarget
+    if (this.feetDrop === feet && this.originAboveFloor === origin) {
+      this.floorDropClock = 0
+      return
+    }
+    const now = performance.now()
+    const dt = this.floorDropClock === 0 ? 0 : Math.min(now - this.floorDropClock, 100)
+    this.floorDropClock = now
+    this.feetDrop = easeFloorDrop(this.feetDrop, feet, dt)
+    this.originAboveFloor = easeFloorDrop(this.originAboveFloor, origin, dt)
   }
 }
 

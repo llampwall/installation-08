@@ -45,3 +45,44 @@ describe('useVariantLayer', () => {
     expect(scene.attachLayer).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('useVariantLayer while the server builds the layer', () => {
+  const scene = { mapLight: null, textureLoader: {}, attachLayer: vi.fn(() => true), detachLayer: vi.fn() } as unknown as ReplayScene3d
+
+  it('lets the load go on: it reports settled and defers the layer in the progress', async () => {
+    const progress = new LoadProgress3d()
+    const { result } = renderHook(() => useVariantLayer(scene, null, true, progress, true))
+    await waitFor(() => expect(result.current).toBe(true))
+    expect(progress.layerState()).toEqual({ kind: 'building', fraction: 0 })
+  })
+
+  it('still holds the load while the layer is only being checked', () => {
+    const progress = new LoadProgress3d()
+    const { result } = renderHook(() => useVariantLayer(scene, null, true, progress, false))
+    expect(result.current).toBe(false)
+    expect(progress.layerState()).toBeNull()
+  })
+
+  it('poses the layer once its build is over, without holding anything meanwhile', async () => {
+    const progress = new LoadProgress3d()
+    const attach = vi.fn(() => true)
+    const posing = { mapLight: null, textureLoader: {}, attachLayer: attach, detachLayer: vi.fn() } as unknown as ReplayScene3d
+    const { result, rerender } = renderHook(
+      ({ path, pending, building }) => useVariantLayer(posing, path, pending, progress, building),
+      { initialProps: { path: null as string | null, pending: true, building: true } },
+    )
+    expect(result.current).toBe(true)
+    expect(attach).not.toHaveBeenCalled()
+    rerender({ path: '/api/variant-built-late.glb', pending: false, building: false })
+    await waitFor(() => expect(attach).toHaveBeenCalledTimes(1))
+    expect(result.current).toBe(true)
+    await waitFor(() => expect(progress.layerState()).toBeNull())
+  })
+
+  it('keeps today\'s wait for a layer that is ready from the start', async () => {
+    const progress = new LoadProgress3d()
+    const { result } = renderHook(() => useVariantLayer(scene, '/api/variant-ready.glb', false, progress, false))
+    expect(result.current).toBe(false)
+    await waitFor(() => expect(result.current).toBe(true))
+  })
+})

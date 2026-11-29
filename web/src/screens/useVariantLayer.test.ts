@@ -107,3 +107,25 @@ it('upgrades the Standard fallback when High is ready', async () => {
   await waitFor(() => expect(result.current.path).toBe('/api/matches/abc/variant.glb'))
   await waitFor(() => expect(result.current.path).toBe('/api/matches/abc/variant.glb?quality=high'), { timeout: 4000 })
 })
+
+it('flags a layer the server is still building, so the scene need not wait for it', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ state: 'building', progress: 0.4 }) }))
+  const { result } = renderHook(() => useVariantSource('abc'))
+  await waitFor(() => expect(result.current).toMatchObject({ pending: true, building: true, progress: 0.4 }))
+})
+
+it('does not flag the first check, nor a layer that is ready', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ state: 'ready' }) }))
+  const { result } = renderHook(() => useVariantSource('abc'))
+  // Checking: pending with nothing known yet, the scene holds its load as before.
+  expect(result.current).toEqual({ path: null, pending: true })
+  await waitFor(() => expect(result.current.path).toBe('/api/matches/abc/variant.glb'))
+  expect(result.current.building).toBeFalsy()
+})
+
+it('does not flag the layer while the Standard fallback shows during a High build', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ ok: true, json: async () => url.includes('quality=high') ? { state: 'building', progress: 0.2 } : { state: 'ready' } })))
+  const { result } = renderHook(() => useVariantSource('abc', 'high'))
+  await waitFor(() => expect(result.current.path).toBe('/api/matches/abc/variant.glb'))
+  expect(result.current).toMatchObject({ pending: false, building: false })
+})

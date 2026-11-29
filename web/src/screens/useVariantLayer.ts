@@ -7,12 +7,14 @@ import { qualityQuery, type MeshQuality } from '../lib/api/standalone'
  * useVariantSource — the match's variant layer as the server has it: its URL once built, and
  * `pending` while the state is still being checked or the layer is queued or building (an absent
  * layer, or one built by an older version, is built on the spot). Not pending without a URL: the match has no layer, or it could not
- * be checked or built. The variant route takes the same `?quality=` as the mesh route, so a
- * `high` layer is a separate file the server builds on first request; standard sends no
+ * be checked or built. `building` is the part of pending where the server has the layer queued or
+ * building and no Standard layer shows meanwhile: a build that takes a minute or more, which the
+ * scene need not wait for. The first check (nothing known yet) is pending but not building.
+ * The variant route takes the same `?quality=` as the mesh route, so a `high` layer is a separate file the server builds on first request; standard sends no
  * parameter (the URL stays the pre-quality one).
  */
-export function useVariantSource(matchId: string, quality?: MeshQuality): { path: string | null; pending: boolean; progress?: number; stage?: string } {
-  const [result, setResult] = useState<{ id: string; url: string | null; pending: boolean; progress?: number; stage?: string } | null>(null)
+export function useVariantSource(matchId: string, quality?: MeshQuality): { path: string | null; pending: boolean; building?: boolean; progress?: number; stage?: string } {
+  const [result, setResult] = useState<{ id: string; url: string | null; pending: boolean; building?: boolean; progress?: number; stage?: string } | null>(null)
   useEffect(() => {
     const controller = new AbortController()
     // The quality query goes after the route's last segment (`variant/state?quality=high`,
@@ -47,7 +49,7 @@ export function useVariantSource(matchId: string, quality?: MeshQuality): { path
             } catch { /* The selected quality can still finish. */ }
           }
           if (controller.signal.aborted) return
-          setResult({ id: key, url: fallback, pending: !fallback, progress: body.progress, stage: body.stage })
+          setResult({ id: key, url: fallback, pending: !fallback, building: !fallback, progress: body.progress, stage: body.stage })
           timer = setTimeout(() => void check(), 2000)
         }
         else settle(fallback)
@@ -61,7 +63,7 @@ export function useVariantSource(matchId: string, quality?: MeshQuality): { path
     return () => { controller.abort(); if (timer) clearTimeout(timer) }
   }, [matchId, quality])
   if (result?.id !== `${matchId}:${quality ?? 'standard'}`) return { path: null, pending: true }
-  return { path: result.url, pending: result.pending, progress: result.progress, stage: result.stage }
+  return { path: result.url, pending: result.pending, building: result.building, progress: result.progress, stage: result.stage }
 }
 
 export function useVariantLayer(matchId: string): string | null {

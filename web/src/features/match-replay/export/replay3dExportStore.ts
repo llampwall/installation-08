@@ -154,6 +154,8 @@ export interface Replay3DExportEntry {
   pov: string | null
   /** The map's named areas the view loaded (`useMapCallouts`): the export HUD's place label. */
   callouts?: PreparedCallouts | null
+  /** The variant layer is still being built or posed: a clip rendered now would leave its objects out. */
+  layerPending?: boolean
 }
 
 let entry: Replay3DExportEntry | null = null

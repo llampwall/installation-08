@@ -378,6 +378,7 @@ export function ReplayViewer({ matchId, doc, onBack, held = false, onLoadState, 
                 meshPath={meshUrl(matchId, quality)}
                 variantPath={variant.path}
                 variantPending={variant.pending}
+                variantBuilding={variant.building}
                 variantProgress={variant.progress}
                 weaponsPath="/api/weapons"
                 armor={armor}
@@ -469,7 +470,7 @@ export function ReplayViewer({ matchId, doc, onBack, held = false, onLoadState, 
           onToggleCamera={view === '3d' ? () => togglePanel('camera') : undefined}
           cameraOpen={cameraOpen}
           onToggleExport={() => togglePanel('export')}
-          exportDisabled={!exportScene || !capture.videoExport?.supported}
+          exportDisabled={!exportScene || exportScene.layerPending === true || !capture.videoExport?.supported}
           exportProgress={capture.videoExport && isExportBusy(capture.videoExport.state) ? capture.videoExport.state.pct : null}
           onToggleFullscreen={fullscreen.toggle}
           fullscreenActive={fullscreen.active}

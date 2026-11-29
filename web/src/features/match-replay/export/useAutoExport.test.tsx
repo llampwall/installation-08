@@ -80,6 +80,22 @@ describe('useAutoExport — the run', () => {
     window.location.hash = ''
   })
 
+  it('does not start while the scene variant layer is still on its way', async () => {
+    window.location.hash = '#/matches/m-1?autoexport=demo-5'
+    api.fetchCameraScript.mockResolvedValue(SCRIPT)
+    const fake = fakeExport()
+    const pendingScene = { ...SCENE, layerPending: true } as Replay3DExportEntry
+    const { rerender } = renderHook((o) => useAutoExport(o), {
+      initialProps: inputs('m-1', fake.export, pendingScene),
+    })
+    await act(async () => { await Promise.resolve() })
+    // The layer's objects are not in the scene yet: a clip rendered now would leave them out.
+    expect(fake.run).not.toHaveBeenCalled()
+
+    rerender(inputs('m-1', fake.export, { ...SCENE, layerPending: false } as Replay3DExportEntry))
+    await waitFor(() => expect(fake.run).toHaveBeenCalledTimes(1))
+  })
+
   it('waits for the scene, fetches the script, and runs once with the URL\'s options', async () => {
     window.location.hash = '#/matches/m-1?autoexport=demo-5'
     api.fetchCameraScript.mockResolvedValue(SCRIPT)
