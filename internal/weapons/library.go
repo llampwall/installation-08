@@ -153,6 +153,12 @@ func Build(ctx context.Context, opts Options, announce func(string)) (Result, er
 		res.Coatings = idx.Coatings.Coatings
 		res.Bytes += idx.Coatings.Bytes
 	}
+	// A build stopped part way (the runner cancels it for a match the viewer is opening) may
+	// have skipped a step that logs and carries on when its read fails: never write the index,
+	// the mark of a finished library, after the context was cancelled.
+	if err := ctx.Err(); err != nil {
+		return res, err
+	}
 	announce("writing the index")
 	if err := writeIndex(dir, idx); err != nil {
 		return res, err

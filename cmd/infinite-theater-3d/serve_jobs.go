@@ -440,7 +440,26 @@ func meshJobsFor(root *store.Root, gameRoot string, weaponKeys weapons.Catalog) 
 	}
 	r.SetDest(dest)
 	r.SetOutdated(func(module string) bool { return jobModuleOutdated(root, module) })
+	r.SetInterruptible(interruptibleJob)
 	return r, nil
+}
+
+// interruptibleJob says whether the running background build of a job may be stopped for a
+// match the viewer is opening (meshjobs.Runner.EnqueueFirst): the three coating libraries,
+// the long builds. Each one stops between items when its context is cancelled, writes every
+// file under a temporary name and renames it, and writes index.json (the mark of a finished
+// library) atomically, last, and only after a final check that its context is still live, so
+// a stopped build leaves nothing a later start takes for a finished library. The builder puts
+// a library set aside for its rebuild back (restoreStaleCoatingLibrary), and the run that
+// starts again redoes the library over the files already on disk. The other builds are left to
+// finish: they are short, the badge and backdrop builds do not watch their context at all,
+// and the icon and sound builds were not audited for a stop at any point.
+func interruptibleJob(module string) bool {
+	switch module {
+	case meshjobs.JobWeapons, meshjobs.JobFirstPerson, meshjobs.JobSpartanPieces:
+		return true
+	}
+	return false
 }
 
 // buildWeaponLibrary runs the weapon library build into the store's weapons folder. It is the

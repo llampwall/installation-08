@@ -141,6 +141,12 @@ func Build(ctx context.Context, opts Options, announce func(string)) (Result, er
 	b.index.Textures = TexturesIndex{Files: b.depot.files, Bytes: b.depot.bytes, References: b.depot.references}
 	b.index.EkurStamp = stamp
 	b.bytes += b.depot.bytes
+	// A build stopped part way (the runner cancels it for a match the viewer is opening) has
+	// recorded every piece it did not reach as a failure: never write the index, the mark of a
+	// finished library, after the context was cancelled.
+	if err := ctx.Err(); err != nil {
+		return b.result(), err
+	}
 	if err := b.writeIndex(); err != nil {
 		return b.result(), err
 	}

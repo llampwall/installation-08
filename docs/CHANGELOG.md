@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Opening a match while the weapon, first-person or armor libraries are still building no longer waits for them: the match's map builds first, and the library build starts over right after it. The log says `build preempted` when a library build is stopped for a match, and `build resumed` when it starts again.
 - The Shock Rifle fires with the game's own shot instead of the old single file. Other players' shots play its near, mid and far layers, each fading with distance. Your own shots play the version the shooter hears. The first start after updating extracts the sounds once more.
 - The Sidekick, Plasma Pistol and Ravager fire with the game's own shot too, near, mid and far layers for other players and the shooter's version for yours. Each uses its normal fire mode's shot: the Plasma Pistol's and Ravager's charged shots still play the normal one. The automatic rifles (MA40, MA5K, Commando), the Needler, the Sentinel Beam and the melee weapons keep their current sounds.
 - Map surfaces stay sharp at grazing angles (8x anisotropic texture filtering), and glossy highlights sparkle less as the camera moves: where a surface's relief turns faster than a pixel, its highlight widens a little instead of flickering between pixels.

@@ -2,7 +2,9 @@
 
 // Package meshjobs runs map mesh builds for the server, one at a time. It owns the state
 // of each map module (absent, queued, building, ready, failed), serializes builds process
-// wide, and hands out an immutable state snapshot for a module key at any moment.
+// wide, and hands out an immutable state snapshot for a module key at any moment. A build
+// someone is waiting on (EnqueueFirst) stops a running background build the server has
+// declared interruptible (SetInterruptible); that build starts again right behind it.
 //
 // The build itself is injected (the Builder) so tests drive the runner with a fake that
 // merely waits and writes a file. The runner never reads the game installation: the only
@@ -247,14 +249,26 @@ type Runner struct {
 	// server wires it to the store's build-format check). Nil falls back to no outdated
 	// state (tests that do not check formats).
 	outdated func(module string) bool
-	gameRoot string
+	// interruptible says whether the active build of module may be stopped for an awaited
+	// build (SetInterruptible). Nil: no build is ever interrupted.
+	interruptible func(module string) bool
+	gameRoot      string
 
 	mu    sync.Mutex
 	queue []string // modules waiting to build, in arrival order
 	// urgent (LOCAL-CHANGE (infinite-theater-3d)) is how many entries at the head of queue were
 	// asked for by the viewer (EnqueueFirst): they build before the background ones behind
 	// them, in the order they were asked for.
-	urgent      int
+	urgent int
+	// activeAwaited is whether someone waits on the active build: it was taken from the urgent
+	// head of the queue, or the viewer asked for it (EnqueueFirst) while it ran in the
+	// background. An awaited build is never stopped for another one.
+	activeAwaited bool
+	// preempting is set from the moment an awaited build asks the active background build to
+	// stop until that build has returned. preemptions counts, per module, how many times a
+	// build of it was stopped this way (it is dropped when the module's build ends for good).
+	preempting  bool
+	preemptions map[string]int
 	active      string // the module being built, or ""
 	failed      map[string]string
 	cancelled   map[string]bool
@@ -288,16 +302,17 @@ func New(build Builder, gameRoot string, ready func(string) bool) (*Runner, erro
 		return nil, fmt.Errorf("meshjobs: ready is required")
 	}
 	return &Runner{
-		build:     build,
-		gameRoot:  gameRoot,
-		ready:     ready,
-		failed:    make(map[string]string),
-		cancelled: make(map[string]bool),
-		started:   make(map[string]time.Time),
-		result:    make(map[string]BuildResult),
-		progress:  make(map[string]progressInfo),
-		done:      make(chan struct{}),
-		kick:      make(chan struct{}, 1),
+		build:       build,
+		gameRoot:    gameRoot,
+		ready:       ready,
+		failed:      make(map[string]string),
+		cancelled:   make(map[string]bool),
+		started:     make(map[string]time.Time),
+		result:      make(map[string]BuildResult),
+		progress:    make(map[string]progressInfo),
+		preemptions: make(map[string]int),
+		done:        make(chan struct{}),
+		kick:        make(chan struct{}, 1),
 	}, nil
 }
 
@@ -316,6 +331,19 @@ func (r *Runner) SetOutdated(f func(string) bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.outdated = f
+}
+
+// SetInterruptible says which background builds an awaited build (EnqueueFirst) may stop
+// while they run: f reports, per module key, whether the build can be cancelled through its
+// context at any moment without leaving a state a later run takes for finished, and without
+// losing more than its own progress. The server lists the long library builds that way. A
+// module f does not name runs to its end, as before; with no f at all nothing is interrupted.
+// f runs with the runner's lock held, so it must not call back into the runner. The server calls
+// it before Start.
+func (r *Runner) SetInterruptible(f func(string) bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.interruptible = f
 }
 
 // Start launches the runner's pump: the single goroutine that builds one module at a time.
@@ -362,11 +390,21 @@ func (r *Runner) Enqueue(module string) Snapshot {
 // the background builds already queued (the serve startup's one-time builds, which after an
 // update can take ten minutes) and behind the modules earlier EnqueueFirst calls put there, so
 // a match's map and then its variant layer keep their order. A module already queued among
-// the background builds is moved up; the running build is never interrupted.
+// the background builds is moved up.
+//
+// The running build is interrupted only when it is a background build the server declared
+// interruptible (SetInterruptible): it is cancelled, put back at the head of the background
+// builds, and the awaited build starts as soon as it has returned, so the match does not wait
+// out a library build. A build someone waits on is never interrupted, by this call or any
+// other; a build joined here (already running in the background) becomes one.
 func (r *Runner) EnqueueFirst(module string) Snapshot {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.ready(module) || r.active == module {
+	if r.ready(module) {
+		return r.snapshotLocked(module)
+	}
+	if r.active == module {
+		r.activeAwaited = true
 		return r.snapshotLocked(module)
 	}
 	at := -1
@@ -387,8 +425,24 @@ func (r *Runner) EnqueueFirst(module string) Snapshot {
 	}
 	r.queue = append(r.queue[:r.urgent], append([]string{module}, r.queue[r.urgent:]...)...)
 	r.urgent++
+	r.preemptLocked(module)
 	r.kickPumpLocked()
 	return r.snapshotLocked(module)
+}
+
+// preemptLocked cancels the active build when it is a background build the server allows to
+// be interrupted, so the awaited module that was just queued starts without waiting for it.
+// The pump takes the cancelled build back to the head of the background builds when it
+// returns (runJob); the lock must be held.
+func (r *Runner) preemptLocked(awaited string) {
+	if r.active == "" || r.activeAwaited || r.preempting || r.cancelling || r.cancel == nil ||
+		r.interruptible == nil || !r.interruptible(r.active) {
+		return
+	}
+	r.preempting = true
+	r.cancel()
+	slog.Info("build preempted", "job", r.active, "for", awaited,
+		"ran", time.Since(r.started[r.active]).Round(100*time.Millisecond).String())
 }
 
 // Prioritize records that item (an item key inside module's library — a weapon or rig key the
@@ -446,10 +500,12 @@ func (r *Runner) pump() {
 		if len(r.queue) > 0 && r.active == "" {
 			module := r.queue[0]
 			r.queue = r.queue[1:]
+			r.activeAwaited = r.urgent > 0
 			if r.urgent > 0 {
 				r.urgent--
 			}
 			r.active = module
+			r.preempting = false
 			ctx, cancel := context.WithCancel(context.Background())
 			r.cancel = cancel
 			r.cancelling = false
@@ -495,10 +551,30 @@ func (r *Runner) runJob(ctx context.Context, module string) {
 	// One line at the start and one at the end of every build, with its duration, so the
 	// server log of a user's first start says which build took the time.
 	slog.Info("build started", "job", module)
+	r.mu.Lock()
+	if n := r.preemptions[module]; n > 0 {
+		slog.Info("build resumed", "job", module, "preemptions", n)
+	}
+	r.mu.Unlock()
 	t0 := time.Now()
 	res, err := r.build(ctx, module, r.gameRoot, out)
 	took := time.Since(t0).Round(100 * time.Millisecond).String()
 	r.mu.Lock()
+	if r.preempting && err != nil && !r.cancelling && !r.stopping() {
+		// Stopped for an awaited build: not a result, so nothing is recorded and the job is
+		// not counted as completed. It goes back to the head of the background builds (behind
+		// every awaited one) and the pump starts the awaited build next.
+		r.preemptions[module]++
+		r.queue = append(r.queue[:r.urgent], append([]string{module}, r.queue[r.urgent:]...)...)
+		slog.Info("build requeued", "job", module, "took", took, "err", err)
+		r.active = ""
+		r.cancel = nil
+		r.activeAwaited = false
+		r.preempting = false
+		r.mu.Unlock()
+		return
+	}
+	delete(r.preemptions, module)
 	switch {
 	case r.cancelling:
 		slog.Info("build cancelled", "job", module, "took", took)
@@ -518,8 +594,20 @@ func (r *Runner) runJob(ctx context.Context, module string) {
 	}
 	r.active = ""
 	r.cancel = nil
+	r.activeAwaited = false
+	r.preempting = false
 	r.completedTotal++
 	r.mu.Unlock()
+}
+
+// stopping reports whether Stop was called: a build cancelled by it is not requeued.
+func (r *Runner) stopping() bool {
+	select {
+	case <-r.done:
+		return true
+	default:
+		return false
+	}
 }
 
 // Cancel cancels the active build for module, if one is running.

@@ -178,6 +178,12 @@ func Build(ctx context.Context, opts Options, announce func(string)) (Result, er
 		return res, err
 	}
 	res.Bytes += armBytes
+	// A build stopped part way (the runner cancels it for a match the viewer is opening) may
+	// have recorded a rig it did not reach as a failure: never write the index, the mark of a
+	// finished library, after the context was cancelled.
+	if err := ctx.Err(); err != nil {
+		return res, err
+	}
 	if err := writeIndex(dir, idx); err != nil {
 		return res, err
 	}
