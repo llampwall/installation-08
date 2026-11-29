@@ -106,6 +106,9 @@ type gltfNode struct {
 	// Matrix (LOCAL-CHANGE (infinite-theater-3d)): the placement of a variant object's shared
 	// model, column-major, in glTF axes (glb_poses.go).
 	Matrix *[16]float32 `json:"matrix,omitempty"`
+	// Extras (LOCAL-CHANGE (infinite-theater-3d)): the mode marks of a variant object's root node
+	// (glb_poses.go).
+	Extras map[string]any `json:"extras,omitempty"`
 	// Extensions (LOCAL-CHANGE (infinite-theater-3d)): EXT_mesh_gpu_instancing for scattered
 	// decorators (glb_decorateurs.go).
 	Extensions map[string]any `json:"extensions,omitempty"`

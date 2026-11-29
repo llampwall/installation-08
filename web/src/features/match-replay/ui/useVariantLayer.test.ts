@@ -29,6 +29,16 @@ describe('useVariantLayer', () => {
     expect(loadLayerModel.mock.calls[0]).toContain(textureLoader)
   })
 
+  it('hands the layer the labels the match mode activates, to hide the objects of the other modes', async () => {
+    loadLayerModel.mockClear()
+    const scene = { mapLight: null, textureLoader: null, attachLayer: vi.fn(() => true), detachLayer: vi.fn() } as unknown as ReplayScene3d
+    const modes = { include: [7], exclude: [8] }
+    const progress = new LoadProgress3d()
+    const { result } = renderHook(() => useVariantLayer(scene, '/api/modes.glb', false, progress, modes))
+    await waitFor(() => expect(result.current).toBe(true))
+    expect((loadLayerModel.mock.calls[0] as unknown[])[5]).toBe(modes)
+  })
+
   it('reuses the session-cached layer on a second mount, without reloading its GLB', async () => {
     const textureLoader = { name: 'ktx2' }
     const scene = { mapLight: null, textureLoader, attachLayer: vi.fn(() => true), detachLayer: vi.fn() } as unknown as ReplayScene3d

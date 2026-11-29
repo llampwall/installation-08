@@ -5,6 +5,7 @@ package himap
 
 import (
 	"math"
+	"reflect"
 	"testing"
 
 	"github.com/JGtm/halo-infinite-files-reader/mapvar"
@@ -131,5 +132,44 @@ func TestVariantDebugObjectNames(t *testing.T) {
 	}
 	if got := doc.Nodes[4].Name; got != "structure mvar=450 type=42" {
 		t.Errorf("kit piece name = %q", got)
+	}
+}
+
+// TestNoeudsPortentLeursMarques : un noeud de placement porte les marques de mode de son objet
+// dans ses extras ; pour un objet de kit, c'est le noeud parent (la racine de l'objet) qui les
+// porte ; un objet sans marque n'a pas d'extras.
+func TestNoeudsPortentLeursMarques(t *testing.T) {
+	pv := posesDeTest()
+	pv.Poses[1].Modes = &MarquesMode{Inclus: []int32{11, 12}, Exclus: []int32{13}}
+	pv.Poses[3].Modes = &MarquesMode{Inclus: []int32{14}}
+	doc := &gltfDoc{}
+	ajoutePosesVariante(doc, &tamponGLB{}, pv, func(id uint32) int { return int(id) })
+	if doc.Nodes[0].Extras != nil || doc.Nodes[2].Extras != nil {
+		t.Errorf("objets sans marque : %+v %+v", doc.Nodes[0].Extras, doc.Nodes[2].Extras)
+	}
+	want := map[string]any{CleModesGLB: map[string]any{"include": []int32{11, 12}, "exclude": []int32{13}}}
+	if !reflect.DeepEqual(doc.Nodes[1].Extras, want) {
+		t.Errorf("objet marque : %+v", doc.Nodes[1].Extras)
+	}
+	if got := doc.Nodes[3].Extras[CleModesGLB]; !reflect.DeepEqual(got, map[string]any{"include": []int32{14}}) {
+		t.Errorf("parent du kit : %+v", doc.Nodes[3].Extras)
+	}
+	if doc.Nodes[4].Extras != nil {
+		t.Errorf("piece de kit : %+v", doc.Nodes[4].Extras)
+	}
+}
+
+// TestTableDesObjetsPublieLesMarques : l'entree d'un objet marque de la table `levelupObjects`
+// porte ses marques sous `modes` ; les autres n'ont pas cette cle.
+func TestTableDesObjetsPublieLesMarques(t *testing.T) {
+	table := extrasObjets([]ObjetPose{
+		{Index: 1, Type: 5},
+		{Index: 2, Type: 6, Modes: &MarquesMode{Exclus: []int32{9}}},
+	})
+	if _, ok := table[0]["modes"]; ok {
+		t.Errorf("objet sans marque : %+v", table[0])
+	}
+	if got := table[1]["modes"]; !reflect.DeepEqual(got, map[string]any{"exclude": []int32{9}}) {
+		t.Errorf("objet marque : %+v", table[1])
 	}
 }

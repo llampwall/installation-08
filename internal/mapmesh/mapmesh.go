@@ -117,9 +117,10 @@ const (
 	// variant GLBs only, so a change to how Forge objects are built rebuilds the variants without
 	// rebuilding every map (1: a dynamic object draws the model variant its representation names;
 	// 2: a style tint keeps its swatch's gradient, teinteTrio; 3: object-driven light mappings,
-	// emissionObject).
+	// emissionObject; 4: the layer holds the objects of every game mode, the ones that depend on
+	// the mode written with their mode marks and hidden by the viewer, one layer per map).
 	VariantRevisionKey = "variantRevision"
-	VariantRevision    = 3
+	VariantRevision    = 4
 )
 
 // commonExtras are the extras every map and variant GLB carries: the axis mapping (the

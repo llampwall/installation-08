@@ -69,9 +69,12 @@ type OptionsVariante struct {
 	Objets     []mapvar.Object
 	Teintes    map[int32]TeinteForge
 	Invisibles map[CleObjetVariante]bool
-	// Filtres (LOCAL-CHANGE (infinite-theater-3d)): the labels the match's mode activates
-	// (filtres_mode.go); the zero value builds the layer of a match without a known mode.
-	Filtres FiltresMode
+	// ExclusionsMode (LOCAL-CHANGE (infinite-theater-3d)): every label a game mode removes an
+	// object by (`<mode>_exclude`). The layer holds the objects of every mode: an object whose
+	// presence depends on the mode is posed like any other and carries its marks (MarquesDeObjet),
+	// the viewer hides it in the modes that do not create it (filtres_mode.go). Nil marks the
+	// inclusion filters only.
+	ExclusionsMode map[int32]bool
 	// StylesForge (LOCAL-CHANGE (infinite-theater-3d)): the objects' Forge styles by style id
 	// (LitStylesForge), which repaint their layered materials; nil draws the materials' own.
 	StylesForge map[int32]*StyleForge
@@ -100,8 +103,9 @@ type BilanVariante struct {
 	Volumes       int
 	// Reperes : reperes de reapparition (drapeauRepere), invisibles en partie.
 	Reperes int
-	// HorsMode : objets que le mode de la partie ne cree pas (ecartHorsMode).
-	HorsMode int
+	// SelonMode : objets poses dont la presence depend du mode de la partie (ils portent leurs
+	// marques, MarquesMode).
+	SelonMode int
 	// SansPalette : objets poses dont le modele `rtgo` n'a pas de palette lisible ; ils sortent
 	// au materiau inconnu.
 	SansPalette int
@@ -136,18 +140,15 @@ const (
 	ecartVolumeDeMort
 	ecartVolume
 	ecartRepere
-	// ecartHorsMode : les filtres de mode de l'objet l'ecartent du mode de la partie
-	// (FiltresMode.ecarte).
-	ecartHorsMode
 )
 
 // drapeauRepere : le bit des drapeaux d'objet (`.mvar` #7) que portent les seuls reperes de
 // reapparition, que le jeu ne dessine pas en partie.
 const drapeauRepere = 0x2
 
-// ecartDeVariante rend la raison qui ecarte l'objet d'une partie aux filtres de mode `f`,
-// `posable` sinon.
-func ecartDeVariante(o mapvar.Object, f FiltresMode) ecartVariante {
+// ecartDeVariante rend la raison qui ecarte l'objet de toute partie, `posable` sinon. Le mode de la
+// partie n'en est pas une : la couche tient les objets de tous les modes (filtres_mode.go).
+func ecartDeVariante(o mapvar.Object) ecartVariante {
 	if _, mort := TypesVolumesDeMort[o.TypeID]; mort {
 		return ecartVolumeDeMort
 	}
@@ -156,9 +157,6 @@ func ecartDeVariante(o mapvar.Object, f FiltresMode) ecartVariante {
 	}
 	if o.Flags&drapeauRepere != 0 {
 		return ecartRepere
-	}
-	if f.ecarte(o) {
-		return ecartHorsMode
 	}
 	return posable
 }
@@ -228,7 +226,7 @@ func CollecteMaillageVariante(ctx context.Context, opts OptionsVariante) (*Maill
 	out.resoutTextures(ctx, idx)
 	out.appliqueTeintes()
 	slog.InfoContext(ctx, "variant objects placed", "objects", b.Objets, "placed", b.Poses,
-		"invisibles", b.Invisibles, "sansModele", b.SansModele, "volumesDeMort", b.VolumesDeMort, "volumes", b.Volumes, "reperes", b.Reperes, "horsMode", b.HorsMode,
+		"invisibles", b.Invisibles, "sansModele", b.SansModele, "volumesDeMort", b.VolumesDeMort, "volumes", b.Volumes, "reperes", b.Reperes, "selonMode", b.SelonMode,
 		"sansPalette", b.SansPalette, "repliRepresentation", b.RepliRepresentation, "types", b.Types,
 		"triangles", trianglesPoses, "trianglesUniques", trianglesUniques,
 		"geometries", len(out.Poses.Geometries), "placements", len(out.Poses.Poses),
@@ -343,8 +341,13 @@ func (m *MaillageMonde) poseVarianteTeinte(opts OptionsVariante, modeles map[int
 		if objetInvisible(o, opts.Invisibles) {
 			continue
 		}
-		if !compteEcart(ecartDeVariante(o, opts.Filtres), b) {
+		if !compteEcart(ecartDeVariante(o), b) {
 			continue
+		}
+		// LOCAL-CHANGE (infinite-theater-3d): an object that depends on the mode is posed, marked.
+		marques := MarquesDeObjet(o, opts.ExclusionsMode)
+		if marques != nil {
+			b.SelonMode++
 		}
 		// LOCAL-CHANGE (infinite-theater-3d): a telescoping object's model is sized from its
 		// type's reference dimensions, about the model's box centre on the axes the reference
@@ -376,6 +379,7 @@ func (m *MaillageMonde) poseVarianteTeinte(opts OptionsVariante, modeles map[int
 		}
 		debut := len(m.Poses.Poses)
 		triangles := m.poseObjet(i, o, mv, teinte, decalage)
+		m.marqueObjet(i, debut, marques)
 		// LOCAL-CHANGE (infinite-theater-3d): the object's Forge style, for its layered materials.
 		if o.StyleID != nil && opts.StylesForge[*o.StyleID] != nil {
 			for p := debut; p < len(m.Poses.Poses); p++ {
@@ -394,6 +398,28 @@ func (m *MaillageMonde) poseVarianteTeinte(opts OptionsVariante, modeles map[int
 	return poses
 }
 
+// marqueObjet (LOCAL-CHANGE (infinite-theater-3d)) writes `marques` on the placements the object of
+// rank i just posed (the poses from `debut`) and on its entry of the object table.
+func (m *MaillageMonde) marqueObjet(i, debut int, marques *MarquesMode) {
+	if marques == nil {
+		return
+	}
+	marquePoses(m.Poses.Poses[debut:], marques)
+	if n := len(m.Objets); n > 0 && m.Objets[n-1].Index == i {
+		m.Objets[n-1].Modes = marques
+	}
+}
+
+// marquePoses (LOCAL-CHANGE (infinite-theater-3d)) gives each placement the marks of its object.
+func marquePoses(poses []PoseVariante, marques *MarquesMode) {
+	if marques == nil {
+		return
+	}
+	for p := range poses {
+		poses[p].Modes = marques
+	}
+}
+
 // compteEcart compte l'objet ecarte dans le bilan ; vrai quand il est posable.
 func compteEcart(e ecartVariante, b *BilanVariante) bool {
 	switch e {
@@ -403,8 +429,6 @@ func compteEcart(e ecartVariante, b *BilanVariante) bool {
 		b.Volumes++
 	case ecartRepere:
 		b.Reperes++
-	case ecartHorsMode:
-		b.HorsMode++
 	default:
 		return true
 	}

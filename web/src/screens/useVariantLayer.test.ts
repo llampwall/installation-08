@@ -87,6 +87,27 @@ it('keeps the layer absent when there is no mvar', async () => {
   expect(fetchMock).toHaveBeenCalledTimes(1)
 })
 
+it('carries the labels the match mode activates, the same object across the polls', async () => {
+  const labels = { include: [3, -4], exclude: [5] }
+  let polls = 0
+  vi.stubGlobal('fetch', vi.fn(async () => ({
+    ok: true,
+    json: async () => ({ state: ++polls === 1 ? 'building' : 'ready', modeLabels: labels }),
+  })))
+  const { result } = renderHook(() => useVariantSource('abc'))
+  await waitFor(() => expect(result.current.modes).toEqual(labels))
+  const first = result.current.modes
+  await waitFor(() => expect(result.current.path).toBe('/api/matches/abc/variant.glb'), { timeout: 4000 })
+  expect(result.current.modes).toBe(first)
+})
+
+it('has no labels when the state sends none or something else', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ state: 'ready', modeLabels: { include: 'x' } }) }))
+  const { result } = renderHook(() => useVariantSource('abc'))
+  await waitFor(() => expect(result.current.path).toBe('/api/matches/abc/variant.glb'))
+  expect(result.current.modes).toBeUndefined()
+})
+
 it('exposes server build progress while the variant is building', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ state: 'building', progress: 0.55, stage: 'textures' }) }))
   const { result } = renderHook(() => useVariantSource('abc'))

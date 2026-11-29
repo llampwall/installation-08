@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 
 import { qualityQuery, type MeshQuality } from '../lib/api/standalone'
+import { parseModeLabels, type ModeLabels } from '../features/match-replay/scene3d/modeMarks'
 
 /**
  * useVariantSource — the match's variant layer as the server has it: its URL once built, and
@@ -9,10 +10,13 @@ import { qualityQuery, type MeshQuality } from '../lib/api/standalone'
  * layer, or one built by an older version, is built on the spot). Not pending without a URL: the match has no layer, or it could not
  * be checked or built. The variant route takes the same `?quality=` as the mesh route, so a
  * `high` layer is a separate file the server builds on first request; standard sends no
- * parameter (the URL stays the pre-quality one).
+ * parameter (the URL stays the pre-quality one). `modes`: the labels the match's game mode
+ * activates (`modeLabels` of the state): the layer holds the objects of every mode, and the
+ * view hides the ones those labels do not keep (`hideOtherModes`). The same object while the
+ * labels do not change, so a poll does not look like a new layer.
  */
-export function useVariantSource(matchId: string, quality?: MeshQuality): { path: string | null; pending: boolean; progress?: number; stage?: string } {
-  const [result, setResult] = useState<{ id: string; url: string | null; pending: boolean; progress?: number; stage?: string } | null>(null)
+export function useVariantSource(matchId: string, quality?: MeshQuality): { path: string | null; pending: boolean; progress?: number; stage?: string; modes?: ModeLabels } {
+  const [result, setResult] = useState<{ id: string; url: string | null; pending: boolean; progress?: number; stage?: string; modes?: ModeLabels } | null>(null)
   useEffect(() => {
     const controller = new AbortController()
     // The quality query goes after the route's last segment (`variant/state?quality=high`,
@@ -24,7 +28,8 @@ export function useVariantSource(matchId: string, quality?: MeshQuality): { path
     const key = `${matchId}:${quality ?? 'standard'}`
     let timer: ReturnType<typeof setTimeout> | undefined
     let fallback: string | null = null
-    const settle = (url: string | null) => setResult({ id: key, url, pending: false })
+    let modes: ModeLabels | undefined
+    const settle = (url: string | null) => setResult({ id: key, url, pending: false, modes })
     const check = async (build = false) => {
       try {
         const response = await fetch(`${base}/${build ? 'build' : 'state'}${q}`, {
@@ -32,8 +37,10 @@ export function useVariantSource(matchId: string, quality?: MeshQuality): { path
         })
         if (controller.signal.aborted) return
         if (!response.ok) return settle(fallback)
-        const body = await response.json() as { state: string; progress?: number; stage?: string }
+        const body = await response.json() as { state: string; progress?: number; stage?: string; modeLabels?: unknown }
         if (controller.signal.aborted) return
+        const labels = parseModeLabels(body.modeLabels)
+        if (labels && JSON.stringify(labels) !== JSON.stringify(modes)) modes = labels
         if (body.state === 'ready') settle(`${base}.glb${q}`)
         // An outdated layer (built by an older version, `meshjobs.StateOutdated`) is rebuilt like an
         // absent one: skipping it dropped the match's Forge objects. Asked once; a build request
@@ -47,7 +54,7 @@ export function useVariantSource(matchId: string, quality?: MeshQuality): { path
             } catch { /* The selected quality can still finish. */ }
           }
           if (controller.signal.aborted) return
-          setResult({ id: key, url: fallback, pending: !fallback, progress: body.progress, stage: body.stage })
+          setResult({ id: key, url: fallback, pending: !fallback, progress: body.progress, stage: body.stage, modes })
           timer = setTimeout(() => void check(), 2000)
         }
         else settle(fallback)
@@ -61,7 +68,7 @@ export function useVariantSource(matchId: string, quality?: MeshQuality): { path
     return () => { controller.abort(); if (timer) clearTimeout(timer) }
   }, [matchId, quality])
   if (result?.id !== `${matchId}:${quality ?? 'standard'}`) return { path: null, pending: true }
-  return { path: result.url, pending: result.pending, progress: result.progress, stage: result.stage }
+  return { path: result.url, pending: result.pending, progress: result.progress, stage: result.stage, modes: result.modes }
 }
 
 export function useVariantLayer(matchId: string): string | null {

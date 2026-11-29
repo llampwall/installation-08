@@ -366,11 +366,18 @@ These two modules are modified copies. The changes come from the LevelUp 3D repl
     an equipment object (`eqip`) the way `Arme` reads a weapon's, so the weapon library can build
     the pickup model a power-up pad holds.
   - `himap/filtres_mode.go` (new, LOCAL-CHANGE) and `maillage_variante.go` (modified): the
-    variant layer keeps only the objects the match's mode creates (`<mode>_include` labels
-    OR'ed, `<mode>_exclude` labels removing), replacing the Infection-only rule
-    (`OptionsVariante.Filtres`, `BilanVariante.HorsMode`). Zone markers, flag stands, oddball
-    spawns of other modes no longer draw. Covered by `himap/filtres_mode_test.go`,
-    `himap/kits_forge_test.go` and `himap/kits_forge_gamefiles_test.go` (new).
+    variant layer's objects that depend on the game mode (`<mode>_include` labels OR'ed,
+    `<mode>_exclude` labels removing; zone markers, flag stands, oddball spawns), replacing the
+    Infection-only rule. The layer holds the objects of every mode, one layer per map: such an
+    object is posed like any other and carries its mode labels (`MarquesMode`,
+    `OptionsVariante.ExclusionsMode`, `BilanVariante.SelonMode`), written by `glb_poses.go`
+    as the node's `extras.levelupModes` (`glb.go`: `gltfNode.Extras`; `maillage_variante_poses.go`:
+    `PoseVariante.Modes`) and by `glb_objets.go` as `modes` in its row of `levelupObjects`
+    (`ObjetPose.Modes`). The viewer removes the ones the match's mode does not create
+    (`FiltresMode.Ecarte`, the rule the writer used to apply by leaving them out). Covered by
+    `himap/filtres_mode_test.go`, `himap/maillage_variante_poses_test.go`,
+    `himap/maillage_variante_test.go`, `himap/kits_forge_test.go` and
+    `himap/kits_forge_gamefiles_test.go` (new).
   - `himap/origine_forge.go` (new, LOCAL-CHANGE) with `maillage_variante.go`,
     `maillage_variante_representation.go` and `kits_forge.go` (modified): a Forge object drawn
     from an `rtgo` is offset by its own `mode`'s box corner minus the `rtgo`'s (the `rtgo` is the

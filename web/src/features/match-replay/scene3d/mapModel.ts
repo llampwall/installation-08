@@ -32,6 +32,7 @@ import { withKtx2 } from './ktx2Textures3d'
 import { measureDuration, measureSince, now, timed, timedSync } from './perf3d'
 import { BAKED_INTENSITY, glowLevel, guardMaterial, imageGlowLevel } from './lighting'
 import { dropMarkerObjects } from './markerObjects3d'
+import { hideOtherModes, type ModeLabels } from './modeMarks'
 import { objectDrivenSources } from './objectGlow3d'
 import { readPlacedLights } from './placedLights'
 import { sunAngles } from './probes3d'
@@ -323,11 +324,13 @@ export async function loadMapModel(buffer: ArrayBuffer, onStep: StepCallback, kt
  * loadLayerModel decodes a layer placed over the map (the match variant's objects), prepared the
  * same way. It carries no light of its own: the map's baked light (`light`, null if it carries
  * none) is grafted onto its materials, and stays owned by the map, which releases it. `ktx2`: as
- * for `loadMapModel`.
+ * for `loadMapModel`. `modes`: the labels the match's game mode activates (the variant's state);
+ * the layer holds the objects of every mode, and the ones the mode does not create are removed
+ * first (`hideOtherModes`). Null is a match of unknown mode.
  */
-export async function loadLayerModel(buffer: ArrayBuffer, light: BakedLight | null, onStep: StepCallback = quiet, ktx2: KTX2Loader | null = null, bvhCache: ArrayBuffer | null = null): Promise<SurfaceModel> {
+export async function loadLayerModel(buffer: ArrayBuffer, light: BakedLight | null, onStep: StepCallback = quiet, ktx2: KTX2Loader | null = null, bvhCache: ArrayBuffer | null = null, modes: ModeLabels | null = null): Promise<SurfaceModel> {
   // Merged like the map's, two arrays short: its surfaces are drawn as batches (layerBatch3d).
-  const prepared = await prepareSurfaces(buffer, onStep, MERGE_LAYERED ? BATCHED_LIMITS : null, ktx2, 'variant')
+  const prepared = await prepareSurfaces(buffer, onStep, MERGE_LAYERED ? BATCHED_LIMITS : null, ktx2, 'variant', modes)
   releaseParser(prepared) // a layer reads nothing more through it (see `Prepared.parser`)
   if (light) for (const m of prepared.owned) light.apply(m)
   const model = await indexSurfaces(prepared, onStep, 'variant', bvhCache)
@@ -473,9 +476,12 @@ function parseGlb(buffer: ArrayBuffer, onStep: StepCallback, ktx2: KTX2Loader | 
   return timed(`${label}:gltf-parse`, () => loader.parseAsync(buffer, ''))
 }
 
-async function prepareSurfaces(buffer: ArrayBuffer, onStep: StepCallback, mergeLimits: ArrayLimits | null, ktx2: KTX2Loader | null, label: string): Promise<Prepared> {
+async function prepareSurfaces(buffer: ArrayBuffer, onStep: StepCallback, mergeLimits: ArrayLimits | null, ktx2: KTX2Loader | null, label: string, modes: ModeLabels | null = null): Promise<Prepared> {
   const gltf = await parseGlb(buffer, onStep, ktx2, label)
   const materialsStart = now()
+  // First of all: the objects of other modes take no part in anything built below (families, the
+  // marker objects' boxes, the material merge, the ray index and collisions, shadows).
+  timedSync(`${label}:modes`, () => hideOtherModes(gltf.scene, modes))
   timedSync(`${label}:markers`, () => dropMarkerObjects(gltf.scene))
   const { mats, groups, owned } = familyMaterials()
   // One lit copy of a family material per emitting game material.

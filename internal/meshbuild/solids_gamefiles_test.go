@@ -91,11 +91,12 @@ func TestVariantSolidsHoldNoPlayers(t *testing.T) {
 		}
 		layer, _, err := himap.CollecteSolidesVariante(context.Background(), himap.OptionsVariante{
 			RacineDeploy: gameRoot, CheminModule: module, Objets: m.variant.Objects,
-			Invisibles: invisible, Filtres: mapmesh.ModeFilters(m.mode),
+			Invisibles: invisible, ExclusionsMode: mapmesh.ModeExclusions(),
 		})
 		if err != nil {
 			t.Fatalf("%s: %v", d.Name(), err)
 		}
+		dropHiddenPoses(layer.Poses, mapmesh.ModeFilters(m.mode))
 		s := newSolidIndex(layer.Poses)
 		feet, torso := 0, 0
 		byObject := map[int]int{}
@@ -233,6 +234,18 @@ type placedSolid struct {
 }
 
 const solidCell = 2.0
+
+// dropHiddenPoses removes the placements the match's mode does not create: the layer holds the
+// objects of every mode, and the viewer hides these ones (it neither draws nor collides with them).
+func dropHiddenPoses(pv *himap.PosesVariante, f himap.FiltresMode) {
+	kept := pv.Poses[:0]
+	for _, p := range pv.Poses {
+		if !f.Ecarte(p.Modes) {
+			kept = append(kept, p)
+		}
+	}
+	pv.Poses = kept
+}
 
 func newSolidIndex(pv *himap.PosesVariante) *solidIndex {
 	s := &solidIndex{poses: pv, cells: map[[2]int][]int{}, geos: map[int]*localSolid{}}

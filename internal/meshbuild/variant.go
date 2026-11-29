@@ -60,9 +60,6 @@ type BuildVariantOptions struct {
 	// ForgeMaterials and ForgeObjects are optional reference catalog file paths (see
 	// mapmesh.VariantTarget); empty uses the catalogs embedded in this binary (mapref).
 	ForgeMaterials, ForgeObjects string
-	// Mode is the match's game variant name; the layer holds the objects that mode creates
-	// (mapmesh.ModeFilters). Empty builds it for a match without a known mode.
-	Mode string
 	// Quality is the texture quality to read at (meshjobs.Quality); standard is the default
 	// (today's output).
 	Quality meshjobs.Quality
@@ -103,7 +100,7 @@ func BuildVariant(ctx context.Context, opts BuildVariantOptions, out string, ann
 	}
 	target := mapmesh.VariantTarget{
 		Key: opts.Map, Module: module, Objects: v.Objects, Styles: v.Styles, StyleGrimes: v.StyleGrimes,
-		ForgeMaterials: materials, ForgeObjects: objects, Mode: opts.Mode, TextureCaps: capsOfQuality(opts.Quality),
+		ForgeMaterials: materials, ForgeObjects: objects, TextureCaps: capsOfQuality(opts.Quality),
 		Textures: texturesOf(opts.Textures), DebugObjects: opts.DebugObjects,
 	}
 	return mapmesh.BuildVariant(ctx, gameRoot, target, out, generatorTagVariant, announce)

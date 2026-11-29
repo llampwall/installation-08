@@ -35,6 +35,7 @@ import type { ReplayLocale } from '../i18n/i18n'
 import { SCENE3D_TEXT } from '../i18n/scene3dText'
 import type { Action3dInputs, PageAction3dInputs } from '../scene3d/action3dInputs'
 import { ArmorLibrary } from '../scene3d/armorLibrary3d'
+import type { ModeLabels } from '../scene3d/modeMarks'
 import { SpartanArmory } from '../scene3d/armory3d'
 import { mark, runWhenIdle, timed, timedSync } from '../scene3d/perf3d'
 import { cssColor } from '../scene3d/cssColor'
@@ -99,6 +100,8 @@ export interface Replay3DViewProps {
   /** True while the server still checks or builds the variant layer: the load waits for it. */
   variantPending?: boolean
   variantProgress?: number
+  /** The labels the match's game mode activates: the variant layer holds every mode's objects and hides the others'. */
+  variantModes?: ModeLabels
   /** The served folder of weapon models (`weaponModels3d`), loaded on demand; null with no models. */
   weaponsPath: string | null
   /** The match players' armor (manifest and piece library), placed once it arrives; null with no armor. */
@@ -138,7 +141,7 @@ export interface Replay3DViewProps {
 }
 
 export function Replay3DView({
-  meshPath, variantPath, variantPending = false, variantProgress, weaponsPath, armor, doc, frameRef, viewpoint, colorOfXuid, locale, width, height, compact = false, active = true, action, playWindow, timeLimitMs, soundListenerRef, onLoadState, view = '3d', onMinimapClick, cameraMode: mode,
+  meshPath, variantPath, variantPending = false, variantProgress, variantModes, weaponsPath, armor, doc, frameRef, viewpoint, colorOfXuid, locale, width, height, compact = false, active = true, action, playWindow, timeLimitMs, soundListenerRef, onLoadState, view = '3d', onMinimapClick, cameraMode: mode,
 }: Replay3DViewProps) {
   const t = SCENE3D_TEXT[locale]
   const hostRef = useRef<HTMLDivElement>(null)
@@ -299,7 +302,7 @@ export function Replay3DView({
       sessionAssetCache.release(mapKey)
     }
   }, [meshPath, doc, progress])
-  const variantSettled = useVariantLayer(mapScene, variantPath, variantPending, progress)
+  const variantSettled = useVariantLayer(mapScene, variantPath, variantPending, progress, variantModes)
   const spartansQuery = useReplaySpartans(armor)
   const spartans = spartansQuery.data
   const piecesPath = armor?.piecesPath ?? null

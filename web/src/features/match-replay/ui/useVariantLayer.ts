@@ -19,6 +19,7 @@ import { fetchBVHCache, uploadBVHCache } from '@/lib/api/standalone'
 import type { LoadProgress3d } from '../model/loading3d_logic'
 import type { ReplayScene3d } from '../scene3d/replayScene3d'
 import { loadLayerModel } from '../scene3d/mapModel'
+import type { ModeLabels } from '../scene3d/modeMarks'
 import { mark, runWhenIdle, timedSync } from '../scene3d/perf3d'
 import { cachedLayerModel, layerModelKey, sessionAssetCache, storeLayerModel } from '../scene3d/sessionAssetCache3d'
 import { fetchVariantBuffer } from '../scene3d/variantLayer'
@@ -34,16 +35,23 @@ type Prefetch = {
 
 /**
  * `variantPath`: the layer's URL once the server has it; `pending`: true while the server still
- * resolves or builds it (the load waits). Returns true once the layer is settled for `progress`.
+ * resolves or builds it (the load waits). `modes`: the labels the match's game mode activates; the
+ * layer holds the objects of every mode and the ones the mode does not create are removed when it
+ * is prepared (`loadLayerModel`). Returns true once the layer is settled for `progress`.
  */
 export function useVariantLayer(
   scene: ReplayScene3d | null,
   variantPath: string | null,
   pending: boolean,
   progress: LoadProgress3d,
+  modes: ModeLabels | null = null,
 ): boolean {
   const [settledFor, setSettledFor] = useState<LoadProgress3d | null>(null)
   const prefetch = useRef<Prefetch | null>(null)
+  // Read when the layer is prepared, not a reason to prepare it again: the labels are the match's,
+  // the same for every layer file of it.
+  const modesRef = useRef(modes)
+  modesRef.current = modes
 
   // The download, before the map is posed. Skipped when the layer is already session-cached: a
   // reopened match on the same variant has nothing to prefetch.
@@ -99,7 +107,7 @@ export function useVariantLayer(
           if (!buffer) progress.variantNone()
           else {
             layer = await loadLayerModel(buffer, scene.mapLight, (step, done = 0, total = 0) =>
-              progress.step(step === 'materials' ? 'variant-decode' : 'variant-index', done, total), scene.textureLoader, bvhCache)
+              progress.step(step === 'materials' ? 'variant-decode' : 'variant-index', done, total), scene.textureLoader, bvhCache, modesRef.current)
             storeLayerModel(variantPath, layer)
             packBvhUpload = layer.bvhUpload
           }

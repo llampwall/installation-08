@@ -59,6 +59,9 @@ type PoseVariante struct {
 	// Style (LOCAL-CHANGE (infinite-theater-3d)) is the object's Forge style id, when the variant
 	// resolved it (OptionsVariante.StylesForge): it repaints the placement's layered materials.
 	Style *int32
+	// Modes (LOCAL-CHANGE (infinite-theater-3d)) is the mode labels the object's presence depends
+	// on (filtres_mode.go), nil for an object that exists in every mode.
+	Modes *MarquesMode
 }
 
 type cleGeometrie struct {

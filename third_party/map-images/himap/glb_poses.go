@@ -47,6 +47,7 @@ func ajoutePosesVariante(doc *gltfDoc, bin *tamponGLB, pv *PosesVariante, rangMa
 		}
 		if p.Locale == nil {
 			noeud.Matrix = matriceGLTF(p.Parent)
+			noeud.Extras = extrasModes(p.Modes)
 			doc.Nodes = append(doc.Nodes, noeud)
 			continue
 		}
@@ -54,12 +55,21 @@ func ajoutePosesVariante(doc *gltfDoc, bin *tamponGLB, pv *PosesVariante, rangMa
 		if !ok {
 			parent = len(doc.Nodes)
 			parents[p.Objet] = parent
-			doc.Nodes = append(doc.Nodes, gltfNode{Matrix: matriceGLTF(p.Parent)})
+			doc.Nodes = append(doc.Nodes, gltfNode{Matrix: matriceGLTF(p.Parent), Extras: extrasModes(p.Modes)})
 		}
 		noeud.Matrix = matriceGLTF(*p.Locale)
 		doc.Nodes = append(doc.Nodes, noeud)
 		doc.Nodes[parent].Children = append(doc.Nodes[parent].Children, len(doc.Nodes)-1)
 	}
+}
+
+// extrasModes returns the extras that carry an object's mode marks (CleModesGLB); nil for an object
+// that exists in every mode.
+func extrasModes(m *MarquesMode) map[string]any {
+	if m == nil {
+		return nil
+	}
+	return map[string]any{CleModesGLB: m.extras()}
 }
 
 // nomGroupePose names a placement's node after its group (the view hides `ombre*` nodes).

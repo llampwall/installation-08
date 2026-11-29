@@ -4,9 +4,11 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -176,46 +178,102 @@ func TestVariantQualityRoutes(t *testing.T) {
 }
 
 func TestVariantCacheKeyTracksInputs(t *testing.T) {
-	base := variantCacheKey("asset", "version", "map", "build", "Slayer", meshjobs.QualityStandard, []byte("variant"))
-	if base == "" || base != variantCacheKey("asset", "version", "map", "build", "Slayer", meshjobs.QualityStandard, []byte("variant")) {
+	base := variantCacheKey("asset", "version", "map", "build", meshjobs.QualityStandard, []byte("variant"))
+	if base == "" || base != variantCacheKey("asset", "version", "map", "build", meshjobs.QualityStandard, []byte("variant")) {
 		t.Fatal("stable inputs must share a key")
 	}
 	for _, other := range []string{
-		variantCacheKey("asset", "version2", "map", "build", "Slayer", meshjobs.QualityStandard, []byte("variant")),
-		variantCacheKey("asset", "version", "map", "build", "CTF", meshjobs.QualityStandard, []byte("variant")),
-		variantCacheKey("asset", "version", "map", "build", "Slayer", meshjobs.QualityHigh, []byte("variant")),
-		variantCacheKey("asset", "version", "map", "build", "Slayer", meshjobs.QualityStandard, []byte("different")),
+		variantCacheKey("asset", "version2", "map", "build", meshjobs.QualityStandard, []byte("variant")),
+		variantCacheKey("asset", "version", "map", "build", meshjobs.QualityHigh, []byte("variant")),
+		variantCacheKey("asset", "version", "map", "build", meshjobs.QualityStandard, []byte("different")),
 	} {
 		if base == other {
 			t.Fatal("different inputs shared a key")
 		}
 	}
-	if variantCacheKey("asset", "", "map", "build", "Slayer", meshjobs.QualityStandard, []byte("variant")) != "" {
+	if variantCacheKey("asset", "", "map", "build", meshjobs.QualityStandard, []byte("variant")) != "" {
 		t.Fatal("missing version must not be shared")
 	}
 }
 
-func TestVariantCacheReusesLayer(t *testing.T) {
+// TestVariantCacheServesEveryMode: a map's layer holds the objects of every mode, so the cache
+// key has no mode: a layer built once serves the same map played in any other mode (or with no
+// known mode).
+func TestVariantCacheServesEveryMode(t *testing.T) {
 	root := meshTestStore(t)
-	if err := root.SaveMatchMeta("abc", store.Match{MatchID: "abc", MapModule: "map", Build: "build"}); err != nil {
-		t.Fatal(err)
-	}
-	for name, data := range map[string]string{"stats-full.json": `{"MatchInfo":{"MapVariant":{"AssetId":"asset","VersionId":"version"}}}`, "stats.json": `{"gameVariantName":"Slayer"}`, "map.mvar": "variant"} {
-		if err := root.WriteFile(variantPath(root, "abc", name), []byte(data)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	key := variantCacheKey("asset", "version", "map", "build", "Slayer", meshjobs.QualityStandard, []byte("variant"))
+	key := variantCacheKey("asset", "version", "map", "build", meshjobs.QualityStandard, []byte("variant"))
 	path := filepath.Join(root.Dir(), "variant-cache", key+".glb")
 	if err := root.WriteFile(path, formatGLB(t, mapmesh.BuildFormat, false, map[string]any{mapmesh.VariantRevisionKey: mapmesh.VariantRevision})); err != nil {
 		t.Fatal(err)
 	}
-	out := variantPath(root, "abc", "variant.glb")
-	if _, err := buildMatchVariant(context.Background(), root, "abc", "missing-game", out, meshjobs.QualityStandard); err != nil {
+	for id, mode := range map[string]string{"abc": "Slayer:Arena", "def": "CTF:Arena", "abd": ""} {
+		if err := root.SaveMatchMeta(id, store.Match{MatchID: id, MapModule: "map", Build: "build"}); err != nil {
+			t.Fatal(err)
+		}
+		files := map[string]string{
+			"stats-full.json": `{"MatchInfo":{"MapVariant":{"AssetId":"asset","VersionId":"version"}}}`,
+			"map.mvar":        "variant",
+		}
+		if mode != "" {
+			files["stats.json"] = `{"gameVariantName":"` + mode + `"}`
+		}
+		for name, data := range files {
+			if err := root.WriteFile(variantPath(root, id, name), []byte(data)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		out := variantPath(root, id, "variant.glb")
+		if _, err := buildMatchVariant(context.Background(), root, id, "missing-game", out, meshjobs.QualityStandard); err != nil {
+			t.Fatalf("%s (%q): %v", id, mode, err)
+		}
+		if !glbFormatCurrent(out) {
+			t.Fatalf("%s (%q): the cached layer was not copied", id, mode)
+		}
+	}
+}
+
+// TestVariantStateCarriesModeLabels: the layer holds every mode's objects and the view hides the
+// ones the match's mode does not create, so the state says which labels the mode activates.
+func TestVariantStateCarriesModeLabels(t *testing.T) {
+	root := meshTestStore(t)
+	for id, mode := range map[string]string{"abc": "CTF:Arena", "def": "Slayer:Arena", "abd": ""} {
+		if err := root.SaveMatchMeta(id, store.Match{MatchID: id, MapModule: "map", Build: "build"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := root.WriteFile(variantPath(root, id, "map.mvar"), []byte("mvar")); err != nil {
+			t.Fatal(err)
+		}
+		if mode != "" {
+			if err := root.WriteFile(variantPath(root, id, "stats.json"), []byte(`{"gameVariantName":"`+mode+`"}`)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	runner, err := meshjobs.New(func(ctx context.Context, key, game, out string) (meshjobs.BuildResult, error) {
+		return meshjobs.BuildResult{}, nil
+	}, "", func(string) bool { return false })
+	if err != nil {
 		t.Fatal(err)
 	}
-	if !glbFormatCurrent(out) {
-		t.Fatal("cached layer was not copied")
+	h := newTestHandlers(root, runner)
+	none := mapmesh.ModeLabelSet{Include: []int32{}, Exclude: []int32{}}
+	for id, want := range map[string]mapmesh.ModeLabelSet{"abc": mapmesh.ModeLabels("CTF:Arena"), "def": none, "abd": none} {
+		rec := get(t, h, "/api/matches/"+id+"/variant/state", nil)
+		if rec.Code != 200 {
+			t.Fatal(id, rec.Code, rec.Body)
+		}
+		var body struct {
+			ModeLabels mapmesh.ModeLabelSet `json:"modeLabels"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(body.ModeLabels, want) {
+			t.Errorf("%s: modeLabels %+v, want %+v", id, body.ModeLabels, want)
+		}
+	}
+	if len(mapmesh.ModeLabels("CTF:Arena").Include) == 0 {
+		t.Fatal("a CTF match must activate labels")
 	}
 }
 

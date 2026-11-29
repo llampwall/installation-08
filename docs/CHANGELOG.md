@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A map's Forge object layer is built once for all the game modes played on it: opening a match on a map you already opened in another mode no longer builds the layer again. The objects only some modes create (flag stands, oddball spawn, zone markers) are in the layer, marked, and the viewer hides the ones the match's mode does not create, so a match shows the same objects as before. The first open of each match after updating rebuilds its layer once.
 - The Shock Rifle fires with the game's own shot instead of the old single file. Other players' shots play its near, mid and far layers, each fading with distance. Your own shots play the version the shooter hears. The first start after updating extracts the sounds once more.
 - The Sidekick, Plasma Pistol and Ravager fire with the game's own shot too, near, mid and far layers for other players and the shooter's version for yours. Each uses its normal fire mode's shot: the Plasma Pistol's and Ravager's charged shots still play the normal one. The automatic rifles (MA40, MA5K, Commando), the Needler, the Sentinel Beam and the melee weapons keep their current sounds.
 - Map surfaces stay sharp at grazing angles (8x anisotropic texture filtering), and glossy highlights sparkle less as the camera moves: where a surface's relief turns faster than a pixel, its highlight widens a little instead of flickering between pixels.

@@ -67,13 +67,17 @@ var variantBuildRevision = sync.OnceValue(func() string {
 	return fmt.Sprintf("%x", h.Sum(nil))
 })
 
-func variantCacheKey(asset, version, module, build, mode string, quality meshjobs.Quality, mvar []byte) string {
+// variantCacheKey names a built layer in the shared cache. There is one layer per map: the
+// layer holds the objects of every game mode, and the viewer hides the ones the match's mode does
+// not create, so the key has no mode. The variant file is the map's own (fetched by asset and
+// version, fetchArtifacts), the same for every mode it is played in.
+func variantCacheKey(asset, version, module, build string, quality meshjobs.Quality, mvar []byte) string {
 	revision := variantBuildRevision()
 	if asset == "" || version == "" || module == "" || build == "" || revision == "" || len(mvar) == 0 {
 		return ""
 	}
 	h := sha256.New()
-	_, _ = fmt.Fprintf(h, "%q:%q:%q:%q:%q:%q:%q:%d:", asset, version, module, build, mode, quality, revision, mapmesh.BuildFormat)
+	_, _ = fmt.Fprintf(h, "%q:%q:%q:%q:%q:%q:%d:", asset, version, module, build, quality, revision, mapmesh.BuildFormat)
 	_, _ = h.Write(mvar)
 	return fmt.Sprintf("%x", h.Sum(nil))
 }
@@ -86,16 +90,12 @@ func buildMatchVariant(ctx context.Context, root *store.Root, id, game, out stri
 	if meta.MapModule == "" {
 		return meshjobs.BuildResult{}, fmt.Errorf("no map module for match %s", id)
 	}
-	mode, _, err := matchGameVariantName(root, id)
-	if err != nil {
-		return meshjobs.BuildResult{}, err
-	}
 	var payload matchPayload
 	stats, statsErr := os.ReadFile(variantPath(root, id, "stats-full.json"))
 	mvar, mvarErr := os.ReadFile(variantPath(root, id, "map.mvar"))
 	cache := ""
 	if statsErr == nil && mvarErr == nil && json.Unmarshal(stats, &payload) == nil {
-		key := variantCacheKey(payload.Info.Map.ID, payload.Info.Map.Version, meta.MapModule, meta.Build, mode, quality, mvar)
+		key := variantCacheKey(payload.Info.Map.ID, payload.Info.Map.Version, meta.MapModule, meta.Build, quality, mvar)
 		if key != "" {
 			cache = filepath.Join(root.Dir(), "variant-cache", key+".glb")
 			if glbVariantCurrent(cache) {
@@ -108,7 +108,7 @@ func buildMatchVariant(ctx context.Context, root *store.Root, id, game, out stri
 			}
 		}
 	}
-	opts := meshbuild.BuildVariantOptions{Map: meta.MapModule, Mvar: variantPath(root, id, "map.mvar"), GameRoot: game, Mode: mode, Quality: quality}
+	opts := meshbuild.BuildVariantOptions{Map: meta.MapModule, Mvar: variantPath(root, id, "map.mvar"), GameRoot: game, Quality: quality}
 	summary, err := meshbuild.BuildVariant(ctx, opts, out, nil)
 	if err != nil {
 		return meshjobs.BuildResult{}, err
@@ -122,7 +122,8 @@ func buildMatchVariant(ctx context.Context, root *store.Root, id, game, out stri
 }
 
 // matchGameVariantName reads a stored match's game variant name (its mode) from stats.json; a
-// missing file reports ok false, never an error.
+// missing file reports ok false, never an error. It names the labels the viewer hides the layer's
+// mode-dependent objects by (variantStateJSON); the layer itself holds every mode's objects.
 func matchGameVariantName(root *store.Root, id string) (string, bool, error) {
 	stats, err := os.ReadFile(variantPath(root, id, "stats.json"))
 	if os.IsNotExist(err) {
@@ -215,7 +216,21 @@ func (h serverHandlers) handleVariantState(w http.ResponseWriter, r *http.Reques
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "builds_unavailable"})
 		return
 	}
-	writeJSON(w, http.StatusOK, meshStateJSON(h.jobs.Snapshot(variantJobKey(id, quality))))
+	writeJSON(w, http.StatusOK, h.variantStateJSON(id, h.jobs.Snapshot(variantJobKey(id, quality))))
+}
+
+// variantStateJSON is the variant's state JSON (meshStateJSON) with the labels its match's game
+// mode activates (`modeLabels`, mapmesh.ModeLabels): the layer holds the objects of every mode,
+// and the viewer hides the ones those labels do not keep. A match with no stored game variant
+// name gets no labels, as a match of unknown mode did when the layer was built for one mode.
+func (h serverHandlers) variantStateJSON(id string, snap meshjobs.Snapshot) map[string]any {
+	out := meshStateJSON(snap)
+	mode, _, err := matchGameVariantName(h.root, id)
+	if err != nil {
+		slog.Warn("variant mode labels: game variant name unreadable", "id", id, "err", err)
+	}
+	out["modeLabels"] = mapmesh.ModeLabels(mode)
+	return out
 }
 
 func (h serverHandlers) handleVariantBuild(w http.ResponseWriter, r *http.Request) {
@@ -244,5 +259,5 @@ func (h serverHandlers) handleVariantBuild(w http.ResponseWriter, r *http.Reques
 	if snap.Ready() {
 		status = http.StatusOK
 	}
-	writeJSON(w, status, meshStateJSON(snap))
+	writeJSON(w, status, h.variantStateJSON(id, snap))
 }
