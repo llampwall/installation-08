@@ -472,6 +472,15 @@ These two modules are modified copies. The changes come from the LevelUp 3D repl
       Swatches only a style draws are read at 256 (`coteEchantillon`).
     - `himap/glb_poses.go` and `himap/maillage_variante_poses.go`: optional diagnostic
       node names include the original Forge object index and type; disabled by default.
+    - `himap/glb_apercu.go` (new, with `glb_apercu_test.go`) and `himap/glb.go`
+      (`documentGLBAvec`, `ecrivainMateriaux.apercu`, LOCAL-CHANGE): `EcritGLBApercu` writes a
+      mesh's preview, the same document as `EcritGLB` (same nodes, meshes, accessors, materials in
+      the same order) with no image. A layered material carries one flat colour instead of its
+      layers: its first layer's tint times the mean colour (linear light) of that layer's picture,
+      already decoded in memory and read on a grid of at most 64 x 64 pixels, or a gradient layer's
+      middle colour, written as the material's `extras.teinte` and base colour factor (the field a
+      Forge flat tint already uses). A material with no layers keeps the neutral grey. The viewer
+      poses it while the full file's images are encoded.
     - `himap/maillage_variante_poses.go` (`avecJeuMacro`): a Forge object's mesh without UV1
       reads its UV0 there, as Ekur keeps the active map when UV1 is missing. Foliage cards have
       no UV1; zero-filled, their cut, ASG and normal read one texel.

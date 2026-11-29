@@ -16,6 +16,7 @@
  */
 import { useEffect } from 'react'
 
+import { stallWithin } from '../features/match-replay/model/playbackStall'
 import { scriptDocFrame, scriptPlayback, setScriptPlaybackTime } from '../features/match-replay/scene3d/cameraScriptStore'
 import type { CameraScript } from '../features/match-replay/scene3d/cameraScript3d'
 import type { ReplayDocumentReady } from '../lib/replay/replayNormalize'
@@ -44,7 +45,9 @@ export function usePlaybackLoop({ doc, playing, speed, fps, frameRef, setFrame, 
     let soundInSync = false
     let lastSeenScript: CameraScript | null = null
     const step = (now: number) => {
-      const dt = now - last
+      // The wall time of the step, less what the view itself spent blocked (posing the variant
+      // layer on a scene already playing): the film does not run over that.
+      const dt = Math.max(0, now - last - stallWithin(last, now))
       last = now
       const script = scriptPlayback()
       if (script !== null) {

@@ -2,6 +2,7 @@
 /** replayCamera3d.test.ts — checks the tracked states and the height measured on the floor. */
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
+import { easeFloorDrop } from './floorDropEase'
 import { measureOriginAboveFloor, ReplayCamera3d } from './replayCamera3d'
 import { MAP_CUT_REST, MapCut3d } from './mapCut3d'
 import type { CameraScript } from './cameraScript3d'
@@ -58,6 +59,31 @@ describe('ReplayCamera3d', () => {
     expect(measureOriginAboveFloor(points, [canvasGround], new THREE.Raycaster())).toBeCloseTo(1.48)
     // Map plus layer: the nearest surface is the layer floor, a 0.07u drop.
     expect(measureOriginAboveFloor(points, [canvasGround, layerFloor], new THREE.Raycaster())).toBeCloseTo(0.07)
+  })
+
+  it('leaves the drop where it is when a layer is replaced by one of the same geometry', () => {
+    // The layer's flat-color preview and the textured layer that replaces it are the same
+    // surfaces under other materials: the floor they give is the same number, so the scene's drop
+    // has nothing to ease toward at the replacement (the glide is for the first layer only).
+    const canvasGround = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), new THREE.MeshBasicMaterial())
+    canvasGround.rotation.x = -Math.PI / 2
+    canvasGround.position.y = -0.98
+    canvasGround.updateMatrixWorld()
+    const floorOf = (material: THREE.Material) => {
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), material)
+      floor.rotation.x = -Math.PI / 2
+      floor.position.y = 0.43
+      floor.updateMatrixWorld()
+      return floor
+    }
+    const points = [{ x: 0, y: 0, z: 0.5 }]
+    const withPreview = measureOriginAboveFloor(points, [canvasGround, floorOf(new THREE.MeshStandardMaterial({ color: 0x808080 }))], new THREE.Raycaster())
+    const withFull = measureOriginAboveFloor(points, [canvasGround, floorOf(new THREE.MeshStandardMaterial())], new THREE.Raycaster())
+    expect(withFull).toBe(withPreview)
+    expect(easeFloorDrop(withPreview, withFull, 100)).toBe(withPreview)
+    // The first layer, on the other hand, moves the drop from the canvas ground's to the floor's.
+    const canvasOnly = measureOriginAboveFloor(points, [canvasGround], new THREE.Raycaster())
+    expect(easeFloorDrop(canvasOnly, withPreview, 100)).not.toBe(canvasOnly)
   })
 
   it('a set script drives the free camera', () => {

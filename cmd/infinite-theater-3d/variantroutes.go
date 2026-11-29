@@ -45,6 +45,13 @@ func variantGLBName(quality meshjobs.Quality) string {
 	return "variant.glb"
 }
 
+// variantPreviewName is a match variant layer's preview file for a texture quality, beside
+// variantGLBName's file: variant.preview.glb for standard, variant.high.preview.glb for high. It
+// exists only while the layer is being built (see buildMatchVariant).
+func variantPreviewName(quality meshjobs.Quality) string {
+	return mapmesh.PreviewPath(variantGLBName(quality))
+}
+
 func variantPath(root *store.Root, id, name string) string {
 	meta, _ := root.MatchMetaPath(id)
 	return filepath.Join(filepath.Dir(meta), name)
@@ -78,7 +85,14 @@ func variantCacheKey(asset, version, module, build, mode string, quality meshjob
 	return fmt.Sprintf("%x", h.Sum(nil))
 }
 
+// buildMatchVariant builds a match's variant layer into `out`. While the full layer is built, its
+// image-less preview is written beside it (mapmesh.PreviewPath) for a viewer to show meanwhile;
+// the preview is removed when the build starts (one left by a killed build) and when it ends,
+// whatever the outcome, so it never outlives the build it stands in for.
 func buildMatchVariant(ctx context.Context, root *store.Root, id, game, out string, quality meshjobs.Quality) (meshjobs.BuildResult, error) {
+	preview := mapmesh.PreviewPath(out)
+	removePreview(preview)
+	defer removePreview(preview)
 	meta, err := root.MatchMeta(id)
 	if err != nil {
 		return meshjobs.BuildResult{}, err
@@ -108,7 +122,10 @@ func buildMatchVariant(ctx context.Context, root *store.Root, id, game, out stri
 			}
 		}
 	}
-	opts := meshbuild.BuildVariantOptions{Map: meta.MapModule, Mvar: variantPath(root, id, "map.mvar"), GameRoot: game, Mode: mode, Quality: quality}
+	opts := meshbuild.BuildVariantOptions{
+		Map: meta.MapModule, Mvar: variantPath(root, id, "map.mvar"), GameRoot: game, Mode: mode, Quality: quality,
+		Preview: preview,
+	}
 	summary, err := meshbuild.BuildVariant(ctx, opts, out, nil)
 	if err != nil {
 		return meshjobs.BuildResult{}, err
@@ -119,6 +136,14 @@ func buildMatchVariant(ctx context.Context, root *store.Root, id, game, out stri
 		}
 	}
 	return meshjobs.BuildResult{Bytes: summary.Bytes, Triangles: summary.Triangles}, nil
+}
+
+// removePreview deletes a preview file; an absent one is the normal case. Any other failure is
+// logged: a preview that stays is announced by the state route until the next build clears it.
+func removePreview(path string) {
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		slog.Warn("variant preview not removed", "file", filepath.Base(path), "err", err)
+	}
 }
 
 // matchGameVariantName reads a stored match's game variant name (its mode) from stats.json; a
@@ -182,11 +207,14 @@ func (h serverHandlers) handleVariant(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	name := variantGLBName(quality)
+	name, notBuilt := variantGLBName(quality), "variant_not_built"
+	if r.URL.Query().Get("preview") == "1" {
+		name, notBuilt = variantPreviewName(quality), "variant_preview_not_built"
+	}
 	f, err := os.Open(variantPath(h.root, id, name))
 	if errors.Is(err, os.ErrNotExist) {
 		if h.variantHasMvar(w, id) {
-			writeJSON(w, http.StatusNotFound, map[string]string{"error": "variant_not_built", "id": id})
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": notBuilt, "id": id})
 		}
 		return
 	}
@@ -215,7 +243,13 @@ func (h serverHandlers) handleVariantState(w http.ResponseWriter, r *http.Reques
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "builds_unavailable"})
 		return
 	}
-	writeJSON(w, http.StatusOK, meshStateJSON(h.jobs.Snapshot(variantJobKey(id, quality))))
+	snap := h.jobs.Snapshot(variantJobKey(id, quality))
+	state := meshStateJSON(snap)
+	// A layer being built may already have its preview: the viewer shows it until the full layer is ready.
+	if (snap.State == meshjobs.StateQueued || snap.State == meshjobs.StateBuilding) && glbVariantCurrent(variantPath(h.root, id, variantPreviewName(quality))) {
+		state["preview"] = true
+	}
+	writeJSON(w, http.StatusOK, state)
 }
 
 func (h serverHandlers) handleVariantBuild(w http.ResponseWriter, r *http.Request) {

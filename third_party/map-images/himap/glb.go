@@ -203,6 +203,12 @@ func racinesGLB(noeuds []gltfNode) []int {
 // documentGLB assemble le document d'un maillage : un noeud par groupe non vide, les materiaux et
 // leurs images, les extras de la scene. La liste des noeuds racines reste a poser (termineGLB).
 func documentGLB(m *MaillageMonde, generateur string, extras map[string]any) (*gltfDoc, *tamponGLB, error) {
+	return documentGLBAvec(m, generateur, extras, false)
+}
+
+// documentGLBAvec (LOCAL-CHANGE (infinite-theater-3d)): documentGLB, `apercu` writing no image
+// (glb_apercu.go): each material then carries one flat colour in place of its pictures.
+func documentGLBAvec(m *MaillageMonde, generateur string, extras map[string]any, apercu bool) (*gltfDoc, *tamponGLB, error) {
 	doc := &gltfDoc{
 		Asset: gltfAsset{Version: "2.0", Generator: generateur, Extras: extras},
 	}
@@ -211,7 +217,7 @@ func documentGLB(m *MaillageMonde, generateur string, extras map[string]any) (*g
 		g   *GroupeMaillage
 	}{{"structure", &m.Structure}, {"structureTerrain", &m.Terrain}, {"decor", &m.Decor}, {"ombre", &m.Ombre}}
 	bin := &tamponGLB{}
-	mats := ecrivainMateriaux{doc: doc, bin: bin, m: m, rangs: map[uint32]int{}}
+	mats := ecrivainMateriaux{doc: doc, bin: bin, m: m, rangs: map[uint32]int{}, apercu: apercu}
 	for _, gr := range groupes {
 		if gr.g.Triangles() == 0 {
 			continue
@@ -268,7 +274,9 @@ type ecrivainMateriaux struct {
 	couches  couchesGLB
 	surfaces surfacesGLB
 	brutes   surfacesBrutesGLB
-	err      error
+	// apercu (LOCAL-CHANGE (infinite-theater-3d)): write no image; see appliqueTeinteApercu.
+	apercu bool
+	err    error
 }
 
 // rang rend l'index glTF du materiau `id`, en l'ecrivant la premiere fois.
@@ -292,7 +300,11 @@ func (e *ecrivainMateriaux) rang(id uint32) int {
 			// LOCAL-CHANGE (infinite-theater-3d): the source's layers repainted by a Forge style.
 			mat.Couches = t.couches
 		}
-		e.appliqueImages(&g, mat, e.m.SurfacesBrutes || e.m.SurfacesBrutesDe[source])
+		if e.apercu {
+			appliqueTeinteApercu(&g, mat, e.m.TexturesCouches)
+		} else {
+			e.appliqueImages(&g, mat, e.m.SurfacesBrutes || e.m.SurfacesBrutesDe[source])
+		}
 	}
 	if teinte && t.couches == nil {
 		g.PBR.BaseColorFactor = [4]float32{t.teinte.Couleur[0], t.teinte.Couleur[1], t.teinte.Couleur[2], 1}

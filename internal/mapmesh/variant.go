@@ -13,7 +13,9 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/llampwall/infinite-theater-3d/internal/texcompress"
 
@@ -54,6 +56,11 @@ type VariantTarget struct {
 	TextureCaps himap.TextureCaps
 	// Textures is the image format of the written GLB (see Target.Textures).
 	Textures texcompress.Format
+	// Preview is the path of the layer's preview GLB (PreviewPath): the same geometry with one
+	// flat colour per material and no image, written from the same read of the game before the
+	// full file's images are encoded, so a viewer can show the layer while they are. Empty writes
+	// none. It lives only while the full file is being built: the caller removes it.
+	Preview string
 }
 
 // BuildVariant writes the variant's object-layer GLB to `path`, built in-process from the local
@@ -111,7 +118,9 @@ func BuildVariant(ctx context.Context, gameRoot string, t VariantTarget, path, g
 	// Read before writing, so the texture pass does not keep the collected layer alive.
 	placed, unique := m.Poses.Triangles()
 	models := len(m.Poses.Geometries)
-	n, err := writeGLB(ctx, path, t.Key, t.Textures, prog, func(w io.Writer) error { return himap.EcritGLB(w, m, generator, extras) })
+	n, err := writeLayerGLB(ctx, path, t.Preview, t.Key, t.Textures, prog,
+		func(w io.Writer) error { return himap.EcritGLBApercu(w, m, generator, previewExtras(extras)) },
+		func(w io.Writer) error { return himap.EcritGLB(w, m, generator, extras) })
 	if err != nil {
 		return Summary{}, err
 	}
@@ -147,4 +156,55 @@ func forgeInvisible(data []byte) (map[himap.CleObjetVariante]bool, error) {
 		return nil, nil
 	}
 	return ForgeHiddenObjects(data)
+}
+
+// PreviewKey is the asset extra that marks a preview GLB (VariantTarget.Preview).
+const PreviewKey = "preview"
+
+// PreviewPath is the preview GLB's path for the layer file at `path`: `variant.glb` gives
+// `variant.preview.glb`, beside it, so both follow the same folder, quality and life.
+func PreviewPath(path string) string {
+	return strings.TrimSuffix(path, ".glb") + ".preview.glb"
+}
+
+// previewExtras is a copy of the full file's asset extras marked as a preview.
+func previewExtras(extras map[string]any) map[string]any {
+	out := make(map[string]any, len(extras)+1)
+	for k, v := range extras {
+		out[k] = v
+	}
+	out[PreviewKey] = true
+	return out
+}
+
+// writeLayerGLB writes a variant layer: its preview first (`previewPath`, when not empty), then
+// the full file (writeGLB). Both come from the one collected mesh the closures hold, so the game
+// is read once. The preview is best effort: when it cannot be written it is logged and dropped,
+// and the full build goes on. Only a cancelled build stops here.
+func writeLayerGLB(ctx context.Context, path, previewPath, key string, format texcompress.Format, prog progress, writePreview, write func(io.Writer) error) (int64, error) {
+	if previewPath != "" {
+		if err := writePreviewGLB(ctx, previewPath, key, writePreview); err != nil {
+			slog.WarnContext(ctx, "variant preview not written", "mapId", key, "file", filepath.Base(previewPath), "err", err)
+		}
+		if err := ctx.Err(); err != nil {
+			return 0, err
+		}
+	}
+	return writeGLB(ctx, path, key, format, prog, write)
+}
+
+// writePreviewGLB writes a preview GLB to `path` through the same intermediates as writeGLB
+// without its image pass: the writer's document goes to `path + ".src"`, its geometry is encoded
+// into `path`. A failure leaves no file at `path`.
+func writePreviewGLB(ctx context.Context, path, key string, write func(io.Writer) error) error {
+	src := path + ".src"
+	defer func() { _ = os.Remove(src) }()
+	if _, err := writeFile(src, write); err != nil {
+		return err
+	}
+	if _, err := compressGeometry(ctx, src, path, key, nil); err != nil {
+		_ = os.Remove(path)
+		return err
+	}
+	return nil
 }

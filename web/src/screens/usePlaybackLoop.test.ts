@@ -14,6 +14,7 @@ import { scriptPlayback, startScript, stopScript } from '../features/match-repla
 import type { CameraScript } from '../features/match-replay/scene3d/cameraScript3d'
 import { testReplayDoc } from '../features/match-replay/test/testDoc'
 import { msToFrames } from '../lib/replay/replayLogic'
+import { clearStalls, noteStall } from '../features/match-replay/model/playbackStall'
 import { usePlaybackLoop } from './usePlaybackLoop'
 
 describe('usePlaybackLoop', () => {
@@ -187,5 +188,56 @@ describe('usePlaybackLoop', () => {
     expect(pending).toHaveLength(0)
     // the script stays loaded, holding its last pose
     expect(scriptPlayback()).not.toBeNull()
+  })
+})
+
+describe('usePlaybackLoop and a stall noted by the viewer', () => {
+  let pending: FrameRequestCallback[] = []
+  let now = 0
+
+  beforeEach(() => {
+    pending = []
+    now = 0
+    clearStalls()
+    vi.spyOn(global, 'requestAnimationFrame').mockImplementation((cb: FrameRequestCallback) => {
+      pending.push(cb)
+      return pending.length
+    })
+    vi.spyOn(global, 'cancelAnimationFrame').mockImplementation(() => {})
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+  })
+
+  afterEach(() => {
+    clearStalls()
+    vi.restoreAllMocks()
+  })
+
+  function flushOneTick(advanceMs: number) {
+    now += advanceMs
+    const batch = pending
+    pending = []
+    for (const cb of batch) cb(now)
+  }
+
+  it('does not advance the film over the time the view spent posing the layer', () => {
+    const doc = testReplayDoc({ frameCount: 100_000 })
+    const frameRef = { current: 0 }
+    renderHook(() => usePlaybackLoop({ doc, playing: true, speed: 1, fps: 30, frameRef, setFrame: vi.fn(), setPlaying: vi.fn() }))
+    act(() => flushOneTick(1000))
+    expect(frameRef.current).toBeCloseTo(30)
+    // The layer is posed in one 800 ms task: the next tick finds 816 ms on the clock, 16 of film.
+    noteStall(1100, 1900)
+    act(() => flushOneTick(916))
+    expect(frameRef.current).toBeCloseTo(30 + (116 / 1000) * 30)
+  })
+
+  it('a stall from before the playback began does not shorten its first step', () => {
+    const doc = testReplayDoc({ frameCount: 100_000 })
+    const frameRef = { current: 0 }
+    noteStall(0, 800)
+    now = 5000
+    renderHook(() => usePlaybackLoop({ doc, playing: true, speed: 1, fps: 30, frameRef, setFrame: vi.fn(), setPlaying: vi.fn() }))
+    act(() => flushOneTick(1000))
+    expect(frameRef.current).toBeCloseTo(30)
   })
 })

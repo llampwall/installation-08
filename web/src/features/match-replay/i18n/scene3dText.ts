@@ -42,6 +42,14 @@ export interface Scene3dText {
   loadingIndex: string
   loadingAssets: string
   loadingWarmup: string
+  /** The map objects (the variant layer) while the match is already open without them. */
+  layerBuilding: string
+  layerDownloading: string
+  layerPreparing: string
+  /** The same, once the objects are shown in flat colors (their preview) and only their textures are on the way. */
+  layerPreviewBuilding: string
+  layerPreviewDownloading: string
+  layerPreviewPreparing: string
   /** Load failure: the view says so instead of staying black. */
   loadFailed: string
   /** The followed player has not spawned yet: the camera waits for their first spawn. */
@@ -142,6 +150,12 @@ export const SCENE3D_TEXT: Record<ReplayLocale, Scene3dText> = {
     loadingIndex: 'Preparing the map…',
     loadingAssets: 'Loading models and armor…',
     loadingWarmup: 'Preparing the view…',
+    layerBuilding: 'Building the map objects…',
+    layerDownloading: 'Downloading the map objects…',
+    layerPreparing: 'Preparing the map objects…',
+    layerPreviewBuilding: 'Objects shown in flat colors · building their textures…',
+    layerPreviewDownloading: 'Downloading the object textures…',
+    layerPreviewPreparing: 'Applying the object textures…',
     loadFailed: 'The 3D map could not be loaded.',
     povUnspawned: 'Not spawned yet',
     noPov: 'Pick a player to follow',

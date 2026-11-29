@@ -112,6 +112,16 @@ Replaces the fetch and map-build progress panels.
   variant layer). Real progress, never a fake bar: the 3D scene's phases (both GLB
   downloads, decode, geometry, map objects, models, shader compile, first frame) are
   weighted by cost (`chargement3d_logic.ts`), and the phase with its count shows under the bar.
+- The map objects (the variant layer) hold this screen only when they are already built, or while
+  the server is still checking them. When the server is still building them, the screen does not
+  wait: the match opens on the bare map, a bar at the bottom of the view shows the objects' build,
+  download and preparation (`ReplayLayerPending3d`), and the layer is posed on the open scene
+  without reloading. The loading bar and the stall watchdog do not count the layer in that case.
+  The server writes the layer's preview first (same shapes, one flat color per material, no
+  textures: `variant.preview.glb`, announced by `preview` in the variant state and served on
+  `variant.glb?preview=1`), long before the textured layer; the view poses it as soon as it is
+  there, the bar then reads "Objects shown in flat colors" and follows the textures, and the
+  textured layer replaces it in place. The preview exists only during the build.
 - When everything is ready (the bar reaches 100% and holds a moment): a short countdown (3, 2, 1) in the game's style, then the
   replay starts. Any key skips the countdown.
 - A long first build (minutes) says so plainly and keeps the page interesting: rosters,

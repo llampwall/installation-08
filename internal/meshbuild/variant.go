@@ -68,6 +68,9 @@ type BuildVariantOptions struct {
 	Quality meshjobs.Quality
 	// Textures is the GLB's image format; empty is texcompress.DefaultFormat.
 	Textures texcompress.Format
+	// Preview is the path to write the layer's image-less preview GLB to while the full file is
+	// built (mapmesh.PreviewPath of the output); empty writes none.
+	Preview string
 }
 
 // BuildVariant builds a map variant's object-layer GLB and writes it to `out`.
@@ -104,7 +107,7 @@ func BuildVariant(ctx context.Context, opts BuildVariantOptions, out string, ann
 	target := mapmesh.VariantTarget{
 		Key: opts.Map, Module: module, Objects: v.Objects, Styles: v.Styles, StyleGrimes: v.StyleGrimes,
 		ForgeMaterials: materials, ForgeObjects: objects, Mode: opts.Mode, TextureCaps: capsOfQuality(opts.Quality),
-		Textures: texturesOf(opts.Textures), DebugObjects: opts.DebugObjects,
+		Textures: texturesOf(opts.Textures), DebugObjects: opts.DebugObjects, Preview: opts.Preview,
 	}
 	return mapmesh.BuildVariant(ctx, gameRoot, target, out, generatorTagVariant, announce)
 }

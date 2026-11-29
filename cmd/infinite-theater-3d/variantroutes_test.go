@@ -224,3 +224,141 @@ func TestVariantBuildRevision(t *testing.T) {
 		t.Fatal("running build needs a revision fingerprint")
 	}
 }
+
+// previewGLB is a preview GLB as the build leaves it: the current build format and variant
+// revision, marked as a preview.
+func previewGLB(t *testing.T) []byte {
+	t.Helper()
+	return formatGLB(t, mapmesh.BuildFormat, false, map[string]any{
+		mapmesh.VariantRevisionKey: mapmesh.VariantRevision, mapmesh.PreviewKey: true,
+	})
+}
+
+// TestVariantPreviewRoutes: while the layer builds, its preview is announced in the state and
+// served on `variant.glb?preview=1` (quality-aware, beside the full file); the full file's own
+// route still answers "not built"; once the layer is ready the state stops announcing it.
+func TestVariantPreviewRoutes(t *testing.T) {
+	root := meshTestStore(t)
+	if err := root.WriteFile(variantPath(root, "abc", "map.mvar"), []byte("mvar")); err != nil {
+		t.Fatal(err)
+	}
+	started, release := make(chan struct{}), make(chan struct{})
+	runner, err := meshjobs.New(func(ctx context.Context, key, game, out string) (meshjobs.BuildResult, error) {
+		close(started)
+		select {
+		case <-release:
+		case <-ctx.Done():
+			return meshjobs.BuildResult{}, ctx.Err()
+		}
+		return meshjobs.BuildResult{}, root.WriteFile(variantPath(root, "abc", "variant.glb"), []byte("glTF"))
+	}, "", func(key string) bool {
+		_, err := os.Stat(variantPath(root, "abc", "variant.glb"))
+		return err == nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner.Start()
+	t.Cleanup(func() { runner.Stop(time.Second) })
+	h := newTestHandlers(root, runner)
+	base := "/api/matches/abc/variant"
+
+	if rec := postMesh(t, h, base+"/build", nil); rec.Code != http.StatusAccepted {
+		t.Fatal(rec.Code, rec.Body)
+	}
+	<-started
+	// Building, no preview yet: nothing announced, nothing served.
+	if rec := get(t, h, base+"/state", nil); strings.Contains(rec.Body.String(), `"preview"`) {
+		t.Fatalf("preview announced before it exists: %s", rec.Body)
+	}
+	rec := get(t, h, base+".glb?preview=1", nil)
+	if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "variant_preview_not_built") {
+		t.Fatal(rec.Code, rec.Body)
+	}
+	// The build writes its preview: announced and served; the full file is still not built.
+	want := previewGLB(t)
+	if err := root.WriteFile(variantPath(root, "abc", "variant.preview.glb"), want); err != nil {
+		t.Fatal(err)
+	}
+	if rec := get(t, h, base+"/state", nil); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"preview":true`) {
+		t.Fatalf("preview not announced: %d %s", rec.Code, rec.Body)
+	}
+	if rec := get(t, h, base+".glb?preview=1", nil); rec.Code != 200 || rec.Body.String() != string(want) {
+		t.Fatalf("preview not served: %d (%d bytes)", rec.Code, rec.Body.Len())
+	}
+	if rec := get(t, h, base+".glb", nil); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "variant_not_built") {
+		t.Fatalf("the full file's route answered %d %s", rec.Code, rec.Body)
+	}
+	// A preview left by an older build is not announced.
+	stale := formatGLB(t, mapmesh.BuildFormat-1, false, map[string]any{mapmesh.VariantRevisionKey: mapmesh.VariantRevision})
+	if err := root.WriteFile(variantPath(root, "abc", "variant.preview.glb"), stale); err != nil {
+		t.Fatal(err)
+	}
+	if rec := get(t, h, base+"/state", nil); strings.Contains(rec.Body.String(), `"preview"`) {
+		t.Fatalf("a preview of an older build is announced: %s", rec.Body)
+	}
+	if err := root.WriteFile(variantPath(root, "abc", "variant.preview.glb"), want); err != nil {
+		t.Fatal(err)
+	}
+	// Ready: the full file is the layer, the state no longer speaks of a preview.
+	close(release)
+	if body := waitMeshReady(t, h, base+"/state"); strings.Contains(body, `"preview"`) {
+		t.Fatalf("a ready layer announces a preview: %s", body)
+	}
+	// High quality has its own preview file: the standard one is not served for it.
+	rec = get(t, h, base+".glb?quality=high&preview=1", nil)
+	if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "variant_preview_not_built") {
+		t.Fatalf("high-quality preview route: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// TestVariantBuildRemovesPreview: a preview is a stand-in for the build in progress. It is
+// cleared when a build starts (a stale one from a killed build) and when it ends, whether the
+// layer came from the cache or the build failed; the full file is never touched.
+func TestVariantBuildRemovesPreview(t *testing.T) {
+	root := meshTestStore(t)
+	if err := root.SaveMatchMeta("abc", store.Match{MatchID: "abc", MapModule: "map", Build: "build"}); err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range map[string]string{"stats-full.json": `{"MatchInfo":{"MapVariant":{"AssetId":"asset","VersionId":"version"}}}`, "stats.json": `{"gameVariantName":"Slayer"}`, "map.mvar": "variant"} {
+		if err := root.WriteFile(variantPath(root, "abc", name), []byte(data)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out := variantPath(root, "abc", "variant.glb")
+	preview := mapmesh.PreviewPath(out)
+	if preview != variantPath(root, "abc", "variant.preview.glb") {
+		t.Fatalf("preview path %s", preview)
+	}
+	stale := func() {
+		if err := root.WriteFile(preview, previewGLB(t)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// A build that fails (no game here): the stale preview is gone, and so is no new one.
+	stale()
+	if _, err := buildMatchVariant(context.Background(), root, "abc", "missing-game", out, meshjobs.QualityStandard); err == nil {
+		t.Fatal("build without a game succeeded")
+	}
+	if _, err := os.Stat(preview); !os.IsNotExist(err) {
+		t.Fatalf("a failed build left its preview: %v", err)
+	}
+
+	// A layer served from the variant cache: no preview to show, and none left.
+	key := variantCacheKey("asset", "version", "map", "build", "Slayer", meshjobs.QualityStandard, []byte("variant"))
+	cached := filepath.Join(root.Dir(), "variant-cache", key+".glb")
+	if err := root.WriteFile(cached, formatGLB(t, mapmesh.BuildFormat, false, map[string]any{mapmesh.VariantRevisionKey: mapmesh.VariantRevision})); err != nil {
+		t.Fatal(err)
+	}
+	stale()
+	if _, err := buildMatchVariant(context.Background(), root, "abc", "missing-game", out, meshjobs.QualityStandard); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(preview); !os.IsNotExist(err) {
+		t.Fatalf("a cached layer left a preview: %v", err)
+	}
+	if !glbFormatCurrent(out) {
+		t.Fatal("the full file was not copied")
+	}
+}

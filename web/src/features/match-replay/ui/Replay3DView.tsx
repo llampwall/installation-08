@@ -28,7 +28,7 @@ import { useReplaySpartans, type ReplayArmorSource } from '@/lib/replay/spartanA
 import { registerReplay3DExport } from '../export/replay3dExportStore'
 import { registerCameraScriptHost } from '../scene3d/cameraScriptStore'
 import { newPlaybackMeter, recordFrame, recordScript } from '../model/playbackMeter_logic'
-import { LOAD_STALL_MS, LoadProgress3d, sceneLoadSignal, type LoadState } from '../model/loading3d_logic'
+import { LOAD_STALL_MS, LoadProgress3d, sceneLoadSignal, type LayerState, type LoadState } from '../model/loading3d_logic'
 import { reportClientError } from '@/lib/clientLog'
 import { hudLevelOf } from '../model/hudLevel'
 import type { ReplayLocale } from '../i18n/i18n'
@@ -60,6 +60,7 @@ import { ReplayHud3d } from './ReplayHud3d'
 import { listenerOfCamera } from '../scene3d/soundListener3d'
 import type { SoundListener } from '../sound/soundSpatial'
 import { ReplayCadence3d } from './ReplayCadence3d'
+import { ReplayLayerPending3d } from './ReplayLayerPending3d'
 import { ReplayLoading3d } from './ReplayLoading3d'
 import { useMapCallouts } from './useMapCallouts'
 import { useMinimap3d } from './useMinimap3d'
@@ -96,8 +97,12 @@ export interface Replay3DViewProps {
   meshPath: string
   /** The variant's object layer, placed on the map once loaded; null with no layer. */
   variantPath: string | null
-  /** True while the server still checks or builds the variant layer: the load waits for it. */
+  /** True while the server still checks or builds the variant layer: the load waits for it, unless `variantBuilding`. */
   variantPending?: boolean
+  /** True while the server has the layer queued or building: the match opens without it, and the layer is posed when it is built. */
+  variantBuilding?: boolean
+  /** The layer's preview (flat colors, no textures) while the server builds the layer: posed meanwhile, replaced by the layer. */
+  variantPreviewPath?: string | null
   variantProgress?: number
   /** The served folder of weapon models (`weaponModels3d`), loaded on demand; null with no models. */
   weaponsPath: string | null
@@ -138,7 +143,7 @@ export interface Replay3DViewProps {
 }
 
 export function Replay3DView({
-  meshPath, variantPath, variantPending = false, variantProgress, weaponsPath, armor, doc, frameRef, viewpoint, colorOfXuid, locale, width, height, compact = false, active = true, action, playWindow, timeLimitMs, soundListenerRef, onLoadState, view = '3d', onMinimapClick, cameraMode: mode,
+  meshPath, variantPath, variantPending = false, variantBuilding = false, variantPreviewPath = null, variantProgress, weaponsPath, armor, doc, frameRef, viewpoint, colorOfXuid, locale, width, height, compact = false, active = true, action, playWindow, timeLimitMs, soundListenerRef, onLoadState, view = '3d', onMinimapClick, cameraMode: mode,
 }: Replay3DViewProps) {
   const t = SCENE3D_TEXT[locale]
   const hostRef = useRef<HTMLDivElement>(null)
@@ -159,6 +164,20 @@ export function Replay3DView({
   useEffect(() => {
     onLoadStateRef.current?.(load)
   }, [load])
+  // The variant layer's own progress while the match is open without it: one render per percent.
+  const [layer, setLayer] = useState<LayerState | null>(() => progress.layerState())
+  useEffect(() => {
+    let shown = ''
+    const push = () => {
+      const next = progress.layerState()
+      const key = next ? `${next.kind}|${Math.floor(next.fraction * 100)}` : ''
+      if (key === shown) return
+      shown = key
+      setLayer(next)
+    }
+    push()
+    return progress.subscribe(push)
+  }, [progress])
   // One render per visible change (a tenth of a percent, the phase, the count), not one per chunk.
   useEffect(() => {
     let shown = ''
@@ -299,7 +318,7 @@ export function Replay3DView({
       sessionAssetCache.release(mapKey)
     }
   }, [meshPath, doc, progress])
-  const variantSettled = useVariantLayer(mapScene, variantPath, variantPending, progress)
+  const variantSettled = useVariantLayer(mapScene, variantPath, variantPending, progress, variantBuilding, variantPreviewPath)
   const spartansQuery = useReplaySpartans(armor)
   const spartans = spartansQuery.data
   const piecesPath = armor?.piecesPath ?? null
@@ -537,11 +556,14 @@ export function Replay3DView({
   // The map's named areas: the HUD's place label, and the export HUD's (lent with the scene).
   const callouts = useMapCallouts(doc.matchId)
   // The loaded scene can be used for video export; screen state serves as its dialog's default.
+  // `layerPending` keeps a clip from being rendered while the variant layer is still on its way:
+  // it would leave the layer's objects out. The scene itself is registered from the start.
+  const layerPending = layer !== null
   useEffect(() => {
     const scene = sceneRef.current
     if (!ready || !scene) return
-    return registerReplay3DExport({ source: scene, live: active, camera: mode, pov, callouts })
-  }, [ready, active, mode, pov, callouts])
+    return registerReplay3DExport({ source: scene, live: active, camera: mode, pov, callouts, layerPending })
+  }, [ready, active, mode, pov, callouts, layerPending])
   // The loaded scene lends its camera to a camera script: its placement and its subjects' feet.
   useEffect(() => {
     const scene = sceneRef.current
@@ -603,6 +625,7 @@ export function Replay3DView({
         </div>
       )}
       {!ready && <ReplayLoading3d key={loadId} load={load} t={t} compact={compact} />}
+      {ready && <ReplayLayerPending3d layer={layer} t={t} compact={compact} />}
       {ready && mode !== 'free' && povStatus !== 'alive' && povStatus !== 'dead' && (
         <div className={`pointer-events-none absolute inset-x-0 top-[45%] text-center font-semibold text-muted-foreground ${compact ? 'text-xs' : 'text-sm'}`}>
           {povStatus === 'unspawned' ? t.povUnspawned : t.noPov}

@@ -241,3 +241,175 @@ it('moves the bar as the server build advances', () => {
   progress.variantBuilding(0.7)
   expect(fraction(progress.snapshot())).toBeGreaterThan(fraction(before))
 })
+
+/** Everything the scene needs but the variant layer: the map downloaded, decoded, indexed, the models, the first frame. */
+function finishSceneWithoutLayer(progress: LoadProgress3d): void {
+  progress.mapBytes(10 * MB, 10 * MB)
+  progress.mapDownloaded()
+  progress.finish('decode')
+  progress.finish('index')
+  progress.step('assets', 3, 3)
+  progress.finish('assets')
+  progress.finish('warmup')
+  progress.finish('first-frame')
+}
+
+describe('LoadProgress3d with the variant layer deferred', () => {
+  it('is ready without the layer while the server still builds it', () => {
+    const progress = new LoadProgress3d(() => 0)
+    progress.variantBuilding(0.3)
+    progress.deferLayer()
+    finishSceneWithoutLayer(progress)
+    expect(progress.snapshot()).toEqual({ kind: 'ready' })
+  })
+
+  it('still waits for the layer when it is not deferred', () => {
+    const progress = new LoadProgress3d(() => 0)
+    progress.variantBuilding(0.3)
+    finishSceneWithoutLayer(progress)
+    expect(progress.snapshot()).toMatchObject({ kind: 'loading', phase: 'variant-build' })
+  })
+
+  it('does not count the layer in the bar: the map alone fills it', () => {
+    const progress = new LoadProgress3d(() => 0)
+    progress.variantBuilding(0)
+    progress.deferLayer()
+    progress.mapBytes(10 * MB, 10 * MB)
+    progress.mapDownloaded()
+    progress.finish('decode')
+    progress.finish('index')
+    progress.step('assets', 3, 3)
+    progress.finish('assets')
+    progress.finish('warmup')
+    // Only the first frame is left: the bar is nearly full, not held back by a 15 s layer build.
+    const state = progress.snapshot()
+    expect(state).toMatchObject({ kind: 'loading', phase: 'first-frame' })
+    expect(fraction(state)).toBeGreaterThan(0.9)
+  })
+
+  it('stays ready, and the bar never moves backward, when the layer arrives after', () => {
+    const progress = new LoadProgress3d(() => 0)
+    progress.variantBuilding(0)
+    progress.deferLayer()
+    finishSceneWithoutLayer(progress)
+    expect(progress.snapshot()).toEqual({ kind: 'ready' })
+    progress.variantBytes(0, 200 * MB)
+    expect(progress.snapshot()).toEqual({ kind: 'ready' })
+    progress.variantBytes(100 * MB, 200 * MB)
+    progress.step('variant-decode', 2, 10)
+    expect(progress.snapshot()).toEqual({ kind: 'ready' })
+    progress.variantSettled()
+    expect(progress.snapshot()).toEqual({ kind: 'ready' })
+  })
+
+  it('keeps the layer out of the download count and of the stall signature', () => {
+    let t = 0
+    const progress = new LoadProgress3d(() => t)
+    progress.variantBuilding(0)
+    progress.deferLayer()
+    progress.mapBytes(10 * MB, 20 * MB)
+    progress.variantBytes(30 * MB, 100 * MB)
+    expect(progress.snapshot()).toMatchObject({ phase: 'download', done: 10 * MB, total: 20 * MB })
+    // The layer moving is not the scene moving: a scene stuck in its download still stalls.
+    progress.checkStall()
+    for (let i = 0; i < 4; i++) {
+      t += LOAD_STALL_MS / 4
+      progress.variantBytes((30 + i) * MB, 100 * MB)
+    }
+    expect(progress.checkStall()).toBe('download')
+  })
+
+  it('is not deferred once the layer is already on its way', () => {
+    const progress = new LoadProgress3d(() => 0)
+    progress.variantBytes(1, 10 * MB)
+    progress.deferLayer()
+    expect(progress.layerState()).toBeNull()
+    progress.mapBytes(10 * MB, 10 * MB)
+    progress.mapDownloaded()
+    expect(progress.snapshot()).toMatchObject({ phase: 'download' })
+  })
+})
+
+describe('LoadProgress3d layerState', () => {
+  it('is null unless the layer is deferred', () => {
+    const progress = new LoadProgress3d(() => 0)
+    expect(progress.layerState()).toBeNull()
+    progress.variantBuilding(0.4)
+    expect(progress.layerState()).toBeNull()
+  })
+
+  it('follows the layer through its server build, download and preparation, then clears', () => {
+    const progress = new LoadProgress3d(() => 0)
+    progress.variantBuilding(0.25)
+    progress.deferLayer()
+    expect(progress.layerState()).toEqual({ kind: 'building', fraction: 0.25 })
+    progress.variantBuilding(0.8)
+    expect(progress.layerState()).toEqual({ kind: 'building', fraction: 0.8 })
+    progress.variantBytes(25 * MB, 100 * MB)
+    expect(progress.layerState()).toEqual({ kind: 'downloading', fraction: 0.25 })
+    progress.variantBytes(100 * MB, 100 * MB)
+    progress.step('variant-decode', 5, 10)
+    progress.step('variant-index', 0, 30)
+    expect(progress.layerState()).toEqual({ kind: 'preparing', fraction: 0.3 })
+    progress.step('variant-decode', 10, 10)
+    progress.step('variant-index', 15, 30)
+    expect(progress.layerState()).toEqual({ kind: 'preparing', fraction: 0.8 })
+    progress.variantSettled()
+    expect(progress.layerState()).toBeNull()
+  })
+
+  it('clears when the layer turns out absent or failed', () => {
+    const progress = new LoadProgress3d(() => 0)
+    progress.variantBuilding(0.5)
+    progress.deferLayer()
+    progress.variantNone()
+    expect(progress.layerState()).toBeNull()
+  })
+
+  it('says the preview is posed, through every state, until the layer settles', () => {
+    const progress = new LoadProgress3d(() => 0)
+    progress.variantBuilding(0.3)
+    progress.deferLayer()
+    progress.previewPosed()
+    expect(progress.layerState()).toEqual({ kind: 'building', fraction: 0.3, preview: true })
+    progress.variantBytes(25 * MB, 100 * MB)
+    expect(progress.layerState()).toEqual({ kind: 'downloading', fraction: 0.25, preview: true })
+    progress.variantBytes(100 * MB, 100 * MB)
+    progress.step('variant-decode', 10, 10)
+    progress.step('variant-index', 0, 30)
+    expect(progress.layerState()).toEqual({ kind: 'preparing', fraction: 0.6, preview: true })
+    progress.variantSettled()
+    expect(progress.layerState()).toBeNull()
+  })
+
+  it('does not take a posed preview for the layer: the export keeps waiting for the full one', () => {
+    // The view reads `layerState() !== null` as `layerPending` (it holds the video export): a
+    // preview posed must leave it set until the full layer settles.
+    const progress = new LoadProgress3d(() => 0)
+    progress.variantBuilding(0.9)
+    progress.deferLayer()
+    progress.previewPosed()
+    expect(progress.layerState()).not.toBeNull()
+    progress.variantBytes(100 * MB, 100 * MB)
+    expect(progress.layerState()).not.toBeNull()
+  })
+
+  it('ignores a preview when the layer is not deferred (nothing is waiting for it)', () => {
+    const progress = new LoadProgress3d(() => 0)
+    progress.variantBuilding(0.4)
+    progress.previewPosed()
+    expect(progress.layerState()).toBeNull()
+    progress.deferLayer()
+    expect(progress.layerState()).toEqual({ kind: 'building', fraction: 0.4 })
+  })
+
+  it('notifies its listeners when the deferral changes the state', () => {
+    const progress = new LoadProgress3d(() => 0)
+    let calls = 0
+    progress.subscribe(() => { calls++ })
+    progress.variantBuilding(0.5)
+    const before = calls
+    progress.deferLayer()
+    expect(calls).toBeGreaterThan(before)
+  })
+})
