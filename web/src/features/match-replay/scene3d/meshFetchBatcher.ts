@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only. Additional terms: see NOTICE.md.
 /**
- * meshFetchBatcher.ts — the small library files (armor, first-person, weapon) fetched in BUNDLES
+ * meshFetchBatcher.ts — the small library files (armor, first-person, weapon, the variant layers' images) fetched in BUNDLES
  * instead of one request each.
  *
  * Every 3D load pulls roughly a thousand small files one request at a time; on HTTP/1.1 the
@@ -16,8 +16,11 @@ import { resolve } from '@/lib/api/client'
 
 import { measureSince, now } from './perf3d'
 
-/** The three served library folders a bundle entry may name (their GET routes). */
-const LIBRARY_PREFIXES = ['/api/spartan-pieces/', '/api/first-person/', '/api/weapons/'] as const
+/** The shared texture depot of the variant layers' images (`GET /api/variant-textures/{file}`). */
+export const VARIANT_TEXTURES_PREFIX = '/api/variant-textures/'
+
+/** The served library folders a bundle entry may name (their GET routes). */
+const LIBRARY_PREFIXES = ['/api/spartan-pieces/', '/api/first-person/', '/api/weapons/', VARIANT_TEXTURES_PREFIX] as const
 
 /** isLibraryFile says whether a resolved path is a file under one of the library GET routes. */
 export function isLibraryFile(path: string): boolean {

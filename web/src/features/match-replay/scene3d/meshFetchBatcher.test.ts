@@ -6,7 +6,7 @@
  */
 import { describe, it, expect, vi, afterEach } from 'vitest'
 
-import { createMeshBatcher } from './meshFetchBatcher'
+import { createMeshBatcher, isLibraryFile } from './meshFetchBatcher'
 import { fetchMesh, setMeshBatcher, resetMeshBatcher } from './meshFetch'
 
 interface Spec {
@@ -98,6 +98,21 @@ describe('the library-file batcher', () => {
     expect(new TextDecoder().decode(rb)).toBe('BB')
     expect(new TextDecoder().decode(rc)).toBe('CCC')
     expect(spy).toHaveBeenCalledTimes(1)
+  })
+
+  it('bundles the images of the shared variant texture depot like the library files', async () => {
+    const a = `texture-${'a'.repeat(32)}.ktx2`
+    const b = `texture-${'b'.repeat(32)}.ktx2`
+    const { batcher, flushNow, spy } = makeBatcher({
+      [`variant-textures/${a}`]: { status: 200, data: 'A' },
+      [`variant-textures/${b}`]: { status: 200, data: 'BB' },
+    })
+    expect(isLibraryFile(`/api/variant-textures/${a}`)).toBe(true)
+    const ps = [a, b].map((n) => batcher.request(`/api/variant-textures/${n}`, () => {}, noAbort()))
+    flushNow()
+    expect((await Promise.all(ps)).map((r) => new TextDecoder().decode(r))).toEqual(['A', 'BB'])
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect((JSON.parse((spy.mock.calls[0][1] as RequestInit).body as string) as { files: string[] }).files).toEqual([`variant-textures/${a}`, `variant-textures/${b}`])
   })
 
   it('splits 100 requests into two bundles of 64 and 36', async () => {

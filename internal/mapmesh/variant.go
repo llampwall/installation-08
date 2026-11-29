@@ -54,6 +54,10 @@ type VariantTarget struct {
 	TextureCaps himap.TextureCaps
 	// Textures is the image format of the written GLB (see Target.Textures).
 	Textures texcompress.Format
+	// TextureDepot, when set (KTX2 only), holds the layer's KTX2 images outside its GLB, shared by
+	// every layer built with it: an image it already holds is not encoded again, and the GLB
+	// names it by its depot name (texcompress.Options.Depot). Nil embeds the images in the GLB.
+	TextureDepot texcompress.Depot
 }
 
 // BuildVariant writes the variant's object-layer GLB to `path`, built in-process from the local
@@ -111,7 +115,7 @@ func BuildVariant(ctx context.Context, gameRoot string, t VariantTarget, path, g
 	// Read before writing, so the texture pass does not keep the collected layer alive.
 	placed, unique := m.Poses.Triangles()
 	models := len(m.Poses.Geometries)
-	n, err := writeGLB(ctx, path, t.Key, t.Textures, prog, func(w io.Writer) error { return himap.EcritGLB(w, m, generator, extras) })
+	n, err := writeGLB(ctx, path, t.Key, t.Textures, t.TextureDepot, prog, func(w io.Writer) error { return himap.EcritGLB(w, m, generator, extras) })
 	if err != nil {
 		return Summary{}, err
 	}

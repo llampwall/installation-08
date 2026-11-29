@@ -374,6 +374,7 @@ func (h serverHandlers) buildMux() *http.ServeMux {
 	mux.HandleFunc("GET /api/matches/{id}/mesh/bvh", h.handleMeshBVH)
 	mux.HandleFunc("PUT /api/matches/{id}/mesh/bvh", h.handleMeshBVHPut)
 	mux.HandleFunc("GET /api/matches/{id}/variant.glb", h.handleVariant)
+	mux.HandleFunc("GET /api/variant-textures/{file}", h.handleVariantTexture)
 	mux.HandleFunc("GET /api/matches/{id}/variant/state", h.handleVariantState)
 	mux.HandleFunc("POST /api/matches/{id}/variant/build", h.handleVariantBuild)
 	mux.HandleFunc("GET /api/matches/{id}/variant/bvh", h.handleVariantBVH)

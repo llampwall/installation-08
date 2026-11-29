@@ -24,7 +24,7 @@ import (
 const maxBundleFiles = 256
 
 // bundleRequest is the POST /api/bundle body: a list of library files, each a library prefix
-// (spartan-pieces, first-person, weapons) plus the file's own name.
+// (spartan-pieces, first-person, weapons, variant-textures) plus the file's own name.
 type bundleRequest struct {
 	Files []string `json:"files"`
 }
@@ -52,6 +52,8 @@ func resolveBundleEntry(root *store.Root, entry string) (string, bool) {
 		return resolveFirstPersonFile(root, name)
 	case "weapons":
 		return resolveWeaponFile(root, name)
+	case "variant-textures":
+		return resolveVariantTextureFile(root, name)
 	default:
 		return "", false
 	}

@@ -24,7 +24,7 @@ import (
 const buildTempMinAge = 6 * time.Hour
 
 // buildTempDirs are the data folders builds write into (relative to the data folder).
-var buildTempDirs = []string{"maps", "variant-cache", "matches", "weapons", "first-person", "spartan-pieces"}
+var buildTempDirs = []string{"maps", "variant-cache", "variant-textures", "matches", "weapons", "first-person", "spartan-pieces"}
 
 // isBuildTemp reports whether a file name is one of the builds' intermediates.
 func isBuildTemp(name string) bool {

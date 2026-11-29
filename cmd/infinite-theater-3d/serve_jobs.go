@@ -46,7 +46,7 @@ func jobModuleReady(root *store.Root, module string) bool {
 		if _, err := os.Stat(p); err != nil {
 			return false
 		}
-		return glbVariantCurrent(p)
+		return glbVariantCurrent(p) && variantTexturesPresent(root, p)
 	}
 	switch module {
 	case meshjobs.JobWeapons, meshjobs.JobFirstPerson, meshjobs.JobSpartanPieces:
@@ -98,7 +98,7 @@ func jobModuleOutdated(root *store.Root, module string) bool {
 		if _, err := os.Stat(p); err != nil {
 			return false
 		}
-		return !glbVariantCurrent(p)
+		return !(glbVariantCurrent(p) && variantTexturesPresent(root, p))
 	}
 	switch module {
 	case meshjobs.JobWeapons, meshjobs.JobFirstPerson, meshjobs.JobSpartanPieces:

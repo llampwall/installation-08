@@ -117,9 +117,10 @@ const (
 	// variant GLBs only, so a change to how Forge objects are built rebuilds the variants without
 	// rebuilding every map (1: a dynamic object draws the model variant its representation names;
 	// 2: a style tint keeps its swatch's gradient, teinteTrio; 3: object-driven light mappings,
-	// emissionObject).
+	// emissionObject; 4: the layer's KTX2 images live in the shared texture depot, named by
+	// uri, not inside the GLB).
 	VariantRevisionKey = "variantRevision"
-	VariantRevision    = 3
+	VariantRevision    = 4
 )
 
 // commonExtras are the extras every map and variant GLB carries: the axis mapping (the
@@ -204,7 +205,7 @@ func Build(ctx context.Context, gameRoot string, t Target, path, generator strin
 		Sun: m.Soleil != nil, Probes: m.Sondes != nil, Lights: len(m.Lumieres),
 	}
 	outOfBox, outOfFrame := m.HorsBoite, m.HorsCadre
-	n, err := writeGLB(ctx, path, t.Key, t.Textures, prog, func(w io.Writer) error {
+	n, err := writeGLB(ctx, path, t.Key, t.Textures, nil, prog, func(w io.Writer) error {
 		if err := himap.EcritGLBCiel(w, m, generator, extras, sky); err != nil {
 			return err
 		}
@@ -224,8 +225,10 @@ func Build(ctx context.Context, gameRoot string, t Target, path, generator strin
 // writeGLB writes a map or variant GLB to `path` like writeFile. The writer's GLB goes to
 // `path + ".src"` first; for texcompress.FormatKTX2 its images are rewritten into `path + ".tex"`
 // (StepTextures) and the source is removed; then its geometry is encoded into `path`
-// (StepCompress, geocompress). `path` only ever holds the finished GLB.
-func writeGLB(ctx context.Context, path, key string, format texcompress.Format, prog progress, write func(io.Writer) error) (int64, error) {
+// (StepCompress, geocompress). `path` only ever holds the finished GLB. A non-nil `depot`
+// (KTX2 only) takes the encoded images out of the GLB (texcompress.Options.Depot): the file
+// keeps the geometry, the materials and a reference per image.
+func writeGLB(ctx context.Context, path, key string, format texcompress.Format, depot texcompress.Depot, prog progress, write func(io.Writer) error) (int64, error) {
 	src := path + ".src"
 	// `write` is not used past this call: the collected mesh its closure holds can be freed
 	// during the passes (the callers read what they report from it beforehand).
@@ -236,14 +239,14 @@ func writeGLB(ctx context.Context, path, key string, format texcompress.Format, 
 	if format == texcompress.FormatKTX2 {
 		prog.stage(StepTextures)
 		tex := path + ".tex"
-		st, err := texcompress.CompressFile(ctx, src, tex, texcompress.Options{Progress: prog.texturesDone})
+		st, err := texcompress.CompressFile(ctx, src, tex, texcompress.Options{Progress: prog.texturesDone, Depot: depot})
 		if err != nil {
 			return 0, fmt.Errorf("textures: %w", err)
 		}
 		defer func() { _ = os.Remove(tex) }()
 		_ = os.Remove(src)
 		src = tex
-		slog.InfoContext(ctx, "textures compressed", "map", key, "images", st.Encoded, "aligned", st.Aligned,
+		slog.InfoContext(ctx, "textures compressed", "map", key, "images", st.Encoded, "reused", st.Reused, "aligned", st.Aligned,
 			"bytesBefore", st.BytesIn, "bytesAfter", st.BytesOut,
 			"gpuRGBA8", st.GPURGBA8, "gpuBlocks", st.GPUBlock, "duration", st.Duration.Round(time.Millisecond))
 	}

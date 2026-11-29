@@ -23,7 +23,11 @@ import (
 // accessor, then one view per image. Images: 0 a JPEG layer color map, 1 a PNG normal map, 2 a PNG
 // layer mask, 3 a PNG control map that a gradient layer also reads as its texture, 4 a PNG
 // base color with a cut-out alpha. Texture i reads image i.
-func synthGLB(t *testing.T) ([]byte, []byte) {
+func synthGLB(t *testing.T) ([]byte, []byte) { return synthGLBSeed(t, 0, false) }
+
+// synthGLBSeed is synthGLB with image 2 (the layer mask) varied by `seed`, and, with lastKept,
+// image 4 declared as an embedded KTX2 image (so a pass leaves it where it is).
+func synthGLBSeed(t *testing.T, seed int, lastKept bool) ([]byte, []byte) {
 	t.Helper()
 	geometry := []byte{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12} // 12 bytes, any content
 	var bin []byte
@@ -60,7 +64,7 @@ func synthGLB(t *testing.T) ([]byte, []byte) {
 	sources := [][]byte{
 		jb.Bytes(),
 		encPNG(img(32, 32, func(x, y int) color.NRGBA { return color.NRGBA{128, 128, 255, 255} })),
-		encPNG(img(16, 16, func(x, y int) color.NRGBA { return color.NRGBA{uint8(x * 16), 0, uint8(y * 16), 255} })),
+		encPNG(img(16, 16, func(x, y int) color.NRGBA { return color.NRGBA{uint8(x * 16), uint8(seed), uint8(y * 16), 255} })),
 		encPNG(img(16, 8, func(x, y int) color.NRGBA { return color.NRGBA{200, 50, 150, 255} })),
 		encPNG(img(8, 8, func(x, y int) color.NRGBA { return color.NRGBA{90, 90, 90, uint8(255 * (x / 4))} })),
 	}
@@ -69,6 +73,9 @@ func synthGLB(t *testing.T) ([]byte, []byte) {
 		mime := mimePNG
 		if i == 0 {
 			mime = mimeJPEG
+		}
+		if lastKept && i == 4 {
+			mime = MimeKTX2
 		}
 		images = append(images, map[string]any{"bufferView": add(s), "mimeType": mime})
 		textures = append(textures, map[string]any{"sampler": 0, "source": i})

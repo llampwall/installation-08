@@ -17,6 +17,10 @@ import * as THREE from 'three'
 import type { GLTFLoader, GLTFLoaderPlugin, GLTFParser } from 'three/addons/loaders/GLTFLoader.js'
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js'
 
+import { API_BASE_URL } from '@/lib/api/client'
+
+import { fetchMesh } from './meshFetch'
+import { VARIANT_TEXTURES_PREFIX } from './meshFetchBatcher'
 import { withMeshopt } from './meshoptGeometry3d'
 import { measureSince, now } from './perf3d'
 
@@ -93,26 +97,46 @@ interface ImageLoader extends Pick<KTX2Loader, 'load'> {
   parseBytes(bytes: ArrayBuffer): Promise<THREE.CompressedTexture>
 }
 
+/** depotPathOf is the API path of a variant depot image behind `url`, null for any other URL. */
+function depotPathOf(url: string): string | null {
+  const path = API_BASE_URL !== '' && url.startsWith(API_BASE_URL) ? url.slice(API_BASE_URL.length) : url
+  return path.startsWith(VARIANT_TEXTURES_PREFIX) ? path : null
+}
+
 /**
  * countedBy hands `ktx2`'s images to GLTFLoader counted by `manager` from request to transcoded
  * texture, as the PNG images are counted (the loading bar's `materials` step). The shared loader
  * keeps its own manager: the map and the variant layer each count their own images.
+ *
+ * An image of the variant depot is not fetched by the KTX2 loader: its bytes come through the
+ * library batcher (`fetchMesh`), which sends the images requested in one task as bundles, and the
+ * loader only transcodes them.
  */
 function countedBy(ktx2: KTX2Loader, manager: THREE.LoadingManager): ImageLoader {
   let embedded = 0
+  const never = new AbortController().signal
+  const transcode = (bytes: ArrayBuffer, done: (texture: THREE.CompressedTexture) => void, fail: (err: unknown) => void) =>
+    ktx2.parse(bytes, (texture) => done(texture as THREE.CompressedTexture), fail)
   return {
     load(url, onLoad, onProgress, onError) {
       manager.itemStart(url)
       const start = now()
-      ktx2.load(url, (texture) => {
+      const done = (texture: THREE.CompressedTexture) => {
         measureSince('ktx2', start)
         manager.itemEnd(url)
         onLoad(texture)
-      }, onProgress, (err) => {
+      }
+      const fail = (err: unknown) => {
         manager.itemError(url)
         manager.itemEnd(url)
         onError?.(err)
-      })
+      }
+      const depot = depotPathOf(url)
+      if (depot === null) {
+        ktx2.load(url, done, onProgress, fail)
+        return
+      }
+      fetchMesh(depot, () => {}, never).then((bytes) => transcode(bytes, done, fail), fail)
     },
     parseBytes(bytes) {
       const item = `ktx2-embedded:${embedded++}`

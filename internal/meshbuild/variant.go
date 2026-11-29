@@ -68,6 +68,9 @@ type BuildVariantOptions struct {
 	Quality meshjobs.Quality
 	// Textures is the GLB's image format; empty is texcompress.DefaultFormat.
 	Textures texcompress.Format
+	// TextureDepot, when set (and Textures is KTX2), takes the layer's KTX2 images out of its GLB
+	// (mapmesh.VariantTarget.TextureDepot); nil embeds them.
+	TextureDepot texcompress.Depot
 }
 
 // BuildVariant builds a map variant's object-layer GLB and writes it to `out`.
@@ -104,7 +107,7 @@ func BuildVariant(ctx context.Context, opts BuildVariantOptions, out string, ann
 	target := mapmesh.VariantTarget{
 		Key: opts.Map, Module: module, Objects: v.Objects, Styles: v.Styles, StyleGrimes: v.StyleGrimes,
 		ForgeMaterials: materials, ForgeObjects: objects, Mode: opts.Mode, TextureCaps: capsOfQuality(opts.Quality),
-		Textures: texturesOf(opts.Textures), DebugObjects: opts.DebugObjects,
+		Textures: texturesOf(opts.Textures), TextureDepot: opts.TextureDepot, DebugObjects: opts.DebugObjects,
 	}
 	return mapmesh.BuildVariant(ctx, gameRoot, target, out, generatorTagVariant, announce)
 }

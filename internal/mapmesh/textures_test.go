@@ -61,7 +61,7 @@ func TestWriteGLBTextures(t *testing.T) {
 	dir := t.TempDir()
 
 	pngPath := filepath.Join(dir, "png.glb")
-	if _, err := writeGLB(context.Background(), pngPath, "k", texcompress.FormatPNG, progress{}, write); err != nil {
+	if _, err := writeGLB(context.Background(), pngPath, "k", texcompress.FormatPNG, nil, progress{}, write); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := os.ReadFile(pngPath); !bytes.Equal(got, src) {
@@ -75,7 +75,7 @@ func TestWriteGLBTextures(t *testing.T) {
 			steps = append(steps, Step(stage))
 		}
 	}}
-	n, err := writeGLB(context.Background(), ktxPath, "k", texcompress.FormatKTX2, progress{rep: rec, ktx2: true}, write)
+	n, err := writeGLB(context.Background(), ktxPath, "k", texcompress.FormatKTX2, nil, progress{rep: rec, ktx2: true}, write)
 	if err != nil {
 		t.Fatal(err)
 	}

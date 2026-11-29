@@ -13,7 +13,9 @@ import { BASIS_TRANSCODER_FILES, BASIS_TRANSCODER_PATH, completeMips, createKtx2
 import { IMAGE_LIBEREE, isMergedMaterial, LayeredAtlas } from './layeredArrays3d'
 import { layeredComposition, layeredMaterial, type LayeredInfo } from './layeredMaterial'
 import { textureFacts } from './layeredMerge3d'
-import { loadLayerModel, loadMapModel } from './mapModel'
+import { loadLayerModel, loadMapModel, VARIANT_TEXTURES_BASE } from './mapModel'
+import { resetMeshBatcher, setMeshBatcher } from './meshFetch'
+import { createMeshBatcher } from './meshFetchBatcher'
 
 /** The web/ folder (this file is web/src/features/match-replay/scene3d/). */
 const WEB_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
@@ -52,9 +54,12 @@ function fakeKtx2(levels = 3) {
 /**
  * ktx2Glb: one square under `structure` whose layered material reads texture 0, a KTX2 image
  * (`KHR_texture_basisu`, required), and one cutout square under `decor` whose base color is the
- * same texture.
+ * same texture. With `imageUris` the images are kept outside the GLB under those names (the layered
+ * material reads each as a layer), as a variant layer built with the server's texture depot names
+ * them (no buffer view reads them).
  */
-function ktx2Glb(): ArrayBuffer {
+function ktx2Glb(imageUris?: string[]): ArrayBuffer {
+  const layers = (imageUris ?? ['']).map((_, i) => ({ sorte: 'couleur', texture: i, opacite: 1 }))
   const bin = new ArrayBuffer(48 + 32 + 12 + 4)
   new Float32Array(bin, 0, 12).set([-1, 1, -1, 1, 1, -1, 1, 1, 1, -1, 1, 1])
   new Float32Array(bin, 48, 8).set([0, 0, 1, 0, 1, 1, 0, 1])
@@ -70,11 +75,11 @@ function ktx2Glb(): ArrayBuffer {
     nodes: [{ name: 'structure', children: [2] }, { name: 'decor', children: [3] }, { mesh: 0 }, { mesh: 1 }],
     meshes: [mesh(0), mesh(1)],
     materials: [
-      { name: 'couches', extras: { couches: { couches: [{ sorte: 'couleur', texture: 0, opacite: 1 }], masque: -1, jeuMasque: 0, jeuCouches: 0 } } },
+      { name: 'couches', extras: { couches: { couches: layers, masque: -1, jeuMasque: 0, jeuCouches: 0 } } },
       { name: 'decoupe', alphaMode: 'MASK', pbrMetallicRoughness: { baseColorTexture: { index: 0 } } },
     ],
-    textures: [{ extensions: { KHR_texture_basisu: { source: 0 } } }],
-    images: [{ bufferView: 3, mimeType: 'image/ktx2' }],
+    textures: layers.map((_, i) => ({ extensions: { KHR_texture_basisu: { source: i } } })),
+    images: imageUris === undefined ? [{ bufferView: 3, mimeType: 'image/ktx2' }] : imageUris.map((uri) => ({ uri, mimeType: 'image/ktx2' })),
     accessors: [
       { bufferView: 0, componentType: 5126, count: 4, type: 'VEC3', min: [-1, 1, -1], max: [1, 1, 1] },
       { bufferView: 1, componentType: 5126, count: 4, type: 'VEC2' },
@@ -106,6 +111,23 @@ function ktx2Glb(): ArrayBuffer {
   return out.buffer
 }
 
+/** The bundle route's answer to `files`: each entry a 200 whose four bytes start with the KTX2 magic's first byte. */
+function bundleResponse(files: string[]): Response {
+  const enc = new TextEncoder()
+  const parts: number[] = []
+  for (const file of files) {
+    const header = enc.encode(JSON.stringify({ file, status: 200, size: 4 }))
+    parts.push(header.length & 0xff, (header.length >> 8) & 0xff, 0, 0, ...header, 0xab, 0x4b, 0x54, 0x58)
+  }
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new Uint8Array(parts))
+      controller.close()
+    },
+  })
+  return { ok: true, status: 200, body, headers: { get: () => null } } as unknown as Response
+}
+
 function meshUnder(root: THREE.Object3D, node: string): THREE.Mesh {
   const found = root.getObjectByName(node)?.children[0]
   if (!(found instanceof THREE.Mesh)) throw new Error(`no mesh under ${node}`)
@@ -120,6 +142,7 @@ beforeEach(() => {
   URL.revokeObjectURL = () => {}
 })
 afterEach(() => {
+  resetMeshBatcher()
   URL.createObjectURL = realCreate
   URL.revokeObjectURL = realRevoke
 })
@@ -207,6 +230,29 @@ describe('withKtx2', () => {
     expect(arrays[0].colorSpace).toBe(THREE.SRGBColorSpace)
     expect(arrays[0].flipY).toBe(false)
     expect(arrays[0].mipmaps?.map((l) => l.width)).toEqual([4, 2, 1])
+    layer.dispose()
+  })
+
+  it('asks for the depot images of a variant layer in one bundle, through the batcher, not one request each', async () => {
+    const names = ['a', 'b', 'c'].map((c) => `texture-${c.repeat(32)}.ktx2`)
+    const { urls, loader } = fakeKtx2()
+    const bodies: string[] = []
+    setMeshBatcher(createMeshBatcher({
+      fetch: (_url, init) => {
+        const files = (JSON.parse(init.body as string) as { files: string[] }).files
+        bodies.push(...files)
+        return Promise.resolve(bundleResponse(files))
+      },
+    }))
+    const layer = await loadLayerModel(ktx2Glb(names), null, undefined, loader)
+    expect(VARIANT_TEXTURES_BASE.endsWith('/api/variant-textures/')).toBe(true)
+    // One bundle request names the three images (the library prefix, not the GET route) ...
+    expect(bodies).toEqual(names.map((n) => `variant-textures/${n}`))
+    // ... and the KTX2 loader got their bytes, never a URL to fetch one by one.
+    expect(urls).toEqual(['bytes:ab', 'bytes:ab', 'bytes:ab'])
+    const m = meshUnder(layer.root, 'structure').material as THREE.MeshStandardMaterial
+    expect(isMergedMaterial(m)).toBe(true)
+    expect((m.userData.textures as THREE.Texture[]).some((t) => t instanceof THREE.CompressedArrayTexture)).toBe(true)
     layer.dispose()
   })
 

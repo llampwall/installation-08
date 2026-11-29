@@ -84,6 +84,14 @@ type Options struct {
 	Preset func(Class) basisu.Options
 	// Progress, if set, is called after each image with the count done and the total.
 	Progress func(done, total int)
+	// Depot, if set, takes the encoded images out of the GLB: each one is stored in the depot
+	// under its TextureName, the image then reads `{"uri": name, "mimeType": "image/ktx2"}`, and
+	// its buffer view leaves the binary chunk (the views that stay, and the accessors and images
+	// that name them, are renumbered). An image whose name the depot already holds is neither
+	// decoded nor encoded. Only the references a layer built by himap has are renumbered (accessors
+	// and images): a GLB whose other fields point at buffer views (the baked light of a map) must
+	// not be given a Depot.
+	Depot Depot
 }
 
 // ClassStats sums one class of images.
@@ -97,9 +105,9 @@ type ClassStats struct {
 
 // Stats summarizes a pass.
 type Stats struct {
-	// Encoded counts the images rewritten; Kept the images left as they were (already KTX2, or
-	// external).
-	Encoded, Kept int
+	// Encoded counts the images this pass encoded; Reused the images a Depot already held (named
+	// in the GLB, not encoded); Kept the images left as they were (already KTX2, or external).
+	Encoded, Reused, Kept int
 	// Aligned counts the encoded images resampled to multiple-of-4 sides (blockAligned).
 	Aligned int
 	ByClass map[Class]*ClassStats
@@ -312,7 +320,8 @@ type job struct {
 	ktx2        bool
 }
 
-// result is one encoded image, stored at `off` (`n` bytes) in the pass's blobs.
+// result is one encoded image, stored at `off` (`n` bytes) in the pass's blobs, or, with a Depot,
+// under `name` there (`reused`: it was there already, so `n`, `w` and `h` are unknown).
 type result struct {
 	off, n  int64
 	w, h    int
@@ -320,6 +329,8 @@ type result struct {
 	inSize  int64
 	dur     time.Duration
 	aligned bool
+	name    string
+	reused  bool
 }
 
 // Compress reads a GLB of `size` bytes from `r` and writes it to `w` with its PNG and JPEG
@@ -434,6 +445,7 @@ func compress(ctx context.Context, r io.ReaderAt, size int64, w io.Writer, o Opt
 	// The document: each encoded image becomes KTX2, its textures name it through the extension.
 	encodedImage := map[int]bool{}
 	newData := map[int]result{}
+	dropped := map[int]bool{} // the views of the images a Depot holds: they leave the binary chunk
 	for k, jb := range jobs {
 		res := results[k]
 		cs := st.ByClass[jb.class]
@@ -443,15 +455,25 @@ func compress(ctx context.Context, r io.ReaderAt, size int64, w io.Writer, o Opt
 		}
 		cs.Images++
 		cs.BytesIn += res.inSize
+		img := images[jb.image].(map[string]any)
+		img["mimeType"] = MimeKTX2
+		if res.name != "" {
+			img["uri"] = res.name
+			delete(img, "bufferView")
+			dropped[jb.view] = true
+		} else {
+			newData[jb.view] = res
+		}
+		encodedImage[jb.image] = true
+		if res.reused {
+			st.Reused++
+			continue
+		}
 		cs.BytesOut += res.n
 		cs.Texels += int64(res.w) * int64(res.h)
 		cs.EncodeDur += res.dur
 		st.GPURGBA8 += gpuRGBA8(res.w, res.h)
 		st.GPUBlock += gpuBlocks(res.w, res.h)
-		img := images[jb.image].(map[string]any)
-		img["mimeType"] = MimeKTX2
-		newData[jb.view] = res
-		encodedImage[jb.image] = true
 		st.Encoded++
 		if res.aligned {
 			st.Aligned++
@@ -475,9 +497,13 @@ func compress(ctx context.Context, r io.ReaderAt, size int64, w io.Writer, o Opt
 	addExtension(g.doc, "extensionsUsed")
 	addExtension(g.doc, "extensionsRequired")
 
-	// The binary chunk: the views in their order, each aligned on 4 bytes.
+	// The binary chunk: the views that stay, in their order, each aligned on 4 bytes.
+	kept, err := dropViews(g.doc, rawViews, dropped)
+	if err != nil {
+		return Stats{}, err
+	}
 	var binLen int64
-	for i := range views {
+	for _, i := range kept {
 		n := views[i].n
 		if d, ok := newData[i]; ok {
 			n = d.n
@@ -523,7 +549,8 @@ func compress(ctx context.Context, r io.ReaderAt, size int64, w io.Writer, o Opt
 		return Stats{}, err
 	}
 	zero := make([]byte, 4)
-	for i, v := range views {
+	for _, i := range kept {
+		v := views[i]
 		n := v.n
 		if d, ok := newData[i]; ok {
 			n = d.n
@@ -568,37 +595,17 @@ func encodeAll(ctx context.Context, r io.ReaderAt, binOff int64, views []view, j
 			defer wg.Done()
 			for k := range next {
 				jb := jobs[k]
-				v := views[jb.view]
-				src := make([]byte, v.n)
-				if _, err := r.ReadAt(src, binOff+v.off); err != nil {
+				src := make([]byte, views[jb.view].n)
+				if _, err := r.ReadAt(src, binOff+views[jb.view].off); err != nil {
 					fail(fmt.Errorf("texcompress: image %d: %w", jb.image, err))
 					continue
 				}
-				t0 := time.Now()
-				var img image.Image
-				var err error
-				if jb.ktx2 {
-					img, err = basisu.Decode(src, 0)
-				} else {
-					img, _, err = image.Decode(bytes.NewReader(src))
-				}
+				res, err := encodeJob(src, jb, preset(jb.class), o.Depot, store)
 				if err != nil {
-					fail(fmt.Errorf("texcompress: image %d: decode: %w", jb.image, err))
+					fail(err)
 					continue
 				}
-				img, aligned := blockAligned(img)
-				data, err := basisu.Encode(img, preset(jb.class))
-				if err != nil {
-					fail(fmt.Errorf("texcompress: image %d (%s): %w", jb.image, jb.class, err))
-					continue
-				}
-				off, err := store.put(data)
-				if err != nil {
-					fail(fmt.Errorf("texcompress: image %d: %w", jb.image, err))
-					continue
-				}
-				b := img.Bounds()
-				results[k] = result{off: off, n: int64(len(data)), w: b.Dx(), h: b.Dy(), inSize: v.n, dur: time.Since(t0), aligned: aligned}
+				results[k] = res
 				n := done.Add(1)
 				if o.Progress != nil {
 					o.Progress(int(n), len(jobs))
@@ -623,6 +630,109 @@ feed:
 		return nil, err
 	}
 	return results, nil
+}
+
+// encodeJob makes the KTX2 image of one job from its source bytes `src`, and keeps it: in the
+// depot under its name when there is one (an image the depot holds is not encoded at all), else
+// in `store`.
+func encodeJob(src []byte, jb job, opts basisu.Options, depot Depot, store blobs) (result, error) {
+	var name string
+	if depot != nil && !jb.ktx2 {
+		name = TextureName(src, jb.class, opts)
+		if depot.Has(name) {
+			return result{name: name, reused: true, inSize: int64(len(src))}, nil
+		}
+	}
+	t0 := time.Now()
+	var img image.Image
+	var err error
+	if jb.ktx2 {
+		img, err = basisu.Decode(src, 0)
+	} else {
+		img, _, err = image.Decode(bytes.NewReader(src))
+	}
+	if err != nil {
+		return result{}, fmt.Errorf("texcompress: image %d: decode: %w", jb.image, err)
+	}
+	img, aligned := blockAligned(img)
+	data, err := basisu.Encode(img, opts)
+	if err != nil {
+		return result{}, fmt.Errorf("texcompress: image %d (%s): %w", jb.image, jb.class, err)
+	}
+	res := result{n: int64(len(data)), inSize: int64(len(src)), aligned: aligned}
+	if name != "" {
+		if err := depot.Put(name, data); err != nil {
+			return result{}, fmt.Errorf("texcompress: image %d: %w", jb.image, err)
+		}
+		res.name = name
+	} else if res.off, err = store.put(data); err != nil {
+		return result{}, fmt.Errorf("texcompress: image %d: %w", jb.image, err)
+	}
+	b := img.Bounds()
+	res.w, res.h, res.dur = b.Dx(), b.Dy(), time.Since(t0)
+	return res, nil
+}
+
+// dropViews removes the buffer views `dropped` from the document and returns the indexes of the
+// views that stay, in order. The accessors' and images' references to the views that stay are
+// renumbered; a reference to a dropped view is an error (the pass already refused an accessor
+// that shares an image's view). With nothing dropped the document is left as it is.
+func dropViews(doc map[string]any, rawViews []any, dropped map[int]bool) ([]int, error) {
+	kept := make([]int, 0, len(rawViews))
+	rank := make([]int, len(rawViews))
+	var stay []any
+	for i, v := range rawViews {
+		if dropped[i] {
+			rank[i] = -1
+			continue
+		}
+		rank[i] = len(stay)
+		stay = append(stay, v)
+		kept = append(kept, i)
+	}
+	if len(dropped) == 0 {
+		return kept, nil
+	}
+	renumber := func(m map[string]any, what string) error {
+		bv, ok := entier(m["bufferView"])
+		if !ok {
+			return nil
+		}
+		if bv < 0 || bv >= len(rank) || rank[bv] < 0 {
+			return fmt.Errorf("%w: %s reads buffer view %d, which the depot took out", ErrNotGLB, what, bv)
+		}
+		m["bufferView"] = json.Number(fmt.Sprint(rank[bv]))
+		return nil
+	}
+	accessors, _ := doc["accessors"].([]any)
+	for i, a := range accessors {
+		acc, _ := a.(map[string]any)
+		if err := renumber(acc, fmt.Sprintf("accessor %d", i)); err != nil {
+			return nil, err
+		}
+		if sp, _ := acc["sparse"].(map[string]any); sp != nil {
+			for _, k := range []string{"indices", "values"} {
+				if m, _ := sp[k].(map[string]any); m != nil {
+					if err := renumber(m, fmt.Sprintf("accessor %d sparse %s", i, k)); err != nil {
+						return nil, err
+					}
+				}
+			}
+		}
+	}
+	images, _ := doc["images"].([]any)
+	for i, iv := range images {
+		im, _ := iv.(map[string]any)
+		if err := renumber(im, fmt.Sprintf("image %d", i)); err != nil {
+			return nil, err
+		}
+	}
+	if len(stay) == 0 {
+		delete(doc, "bufferViews")
+	} else {
+		doc["bufferViews"] = stay
+	}
+	return kept, nil
 }
 
 // addExtension adds KHR_texture_basisu to the document's list `key` once.

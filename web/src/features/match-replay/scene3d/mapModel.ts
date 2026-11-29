@@ -19,6 +19,8 @@ import { GLTFLoader, type GLTFParser } from 'three/addons/loaders/GLTFLoader.js'
 import type { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js'
 import { acceleratedRaycast, computeBoundsTree } from 'three-mesh-bvh'
 
+import { API_BASE_URL } from '@/lib/api/client'
+
 import { buildBackFaces } from './backFaces3d'
 import { bvhCacheBytes, deserializeBVHCache, MAX_BVH_SIDECAR_BYTES, serializeBVHCache } from './bvhCache'
 import { intensiteSoleil, lireCiel, sunColorOf } from './ciel3d'
@@ -29,6 +31,7 @@ import { layeredMaterial, prepareLayerUVs, type LayeredInfo } from './layeredMat
 import { convertLayered, MERGE_LAYERED, type LayeredMerge } from './layeredMerge3d'
 import { BATCHED_LIMITS, WEBGL2_LIMITS, type ArrayLimits } from './layeredPlan3d'
 import { withKtx2 } from './ktx2Textures3d'
+import { VARIANT_TEXTURES_PREFIX } from './meshFetchBatcher'
 import { measureDuration, measureSince, now, timed, timedSync } from './perf3d'
 import { BAKED_INTENSITY, glowLevel, guardMaterial, imageGlowLevel } from './lighting'
 import { dropMarkerObjects } from './markerObjects3d'
@@ -289,7 +292,7 @@ export function glassTintOf(couches: LayeredInfo): [number, number, number] | nu
  * `ktx2`: the renderer's KTX2 loader (`createKtx2Loader`), for a GLB with compressed textures.
  */
 export async function loadMapModel(buffer: ArrayBuffer, onStep: StepCallback, ktx2: KTX2Loader | null = null, bvhCache: ArrayBuffer | null = null): Promise<MapModel> {
-  const prepared = await prepareSurfaces(buffer, onStep, MERGE_LAYERED ? WEBGL2_LIMITS : null, ktx2, 'map')
+  const prepared = await prepareSurfaces(buffer, onStep, MERGE_LAYERED ? WEBGL2_LIMITS : null, ktx2, 'map', '')
   const { scene, merge } = prepared
   // The decoder's last reads, in a function of its own (see `Prepared.parser`): after this the
   // pre-merge data it holds is collectable.
@@ -320,6 +323,14 @@ export async function loadMapModel(buffer: ArrayBuffer, onStep: StepCallback, kt
 }
 
 /**
+ * VARIANT_TEXTURES_BASE: where the images of a variant layer's GLB resolve. The server keeps the KTX2
+ * images of every layer in one shared depot, named by content, and the layer's GLB names each by that
+ * file name, as the armor pieces' GLBs name theirs. The KTX2 loader's wrapper (`countedBy`) reads
+ * them through the library batcher, a bundle at a time, not from this URL one by one.
+ */
+export const VARIANT_TEXTURES_BASE = `${API_BASE_URL}${VARIANT_TEXTURES_PREFIX}`
+
+/**
  * loadLayerModel decodes a layer placed over the map (the match variant's objects), prepared the
  * same way. It carries no light of its own: the map's baked light (`light`, null if it carries
  * none) is grafted onto its materials, and stays owned by the map, which releases it. `ktx2`: as
@@ -327,7 +338,7 @@ export async function loadMapModel(buffer: ArrayBuffer, onStep: StepCallback, kt
  */
 export async function loadLayerModel(buffer: ArrayBuffer, light: BakedLight | null, onStep: StepCallback = quiet, ktx2: KTX2Loader | null = null, bvhCache: ArrayBuffer | null = null): Promise<SurfaceModel> {
   // Merged like the map's, two arrays short: its surfaces are drawn as batches (layerBatch3d).
-  const prepared = await prepareSurfaces(buffer, onStep, MERGE_LAYERED ? BATCHED_LIMITS : null, ktx2, 'variant')
+  const prepared = await prepareSurfaces(buffer, onStep, MERGE_LAYERED ? BATCHED_LIMITS : null, ktx2, 'variant', VARIANT_TEXTURES_BASE)
   releaseParser(prepared) // a layer reads nothing more through it (see `Prepared.parser`)
   if (light) for (const m of prepared.owned) light.apply(m)
   const model = await indexSurfaces(prepared, onStep, 'variant', bvhCache)
@@ -466,15 +477,19 @@ function stepManager(onStep: StepCallback): LoadingManager {
   return manager
 }
 
-/** parseGlb decodes the GLB; the buffer is named here only, never in `prepareSurfaces`'s closures. */
-function parseGlb(buffer: ArrayBuffer, onStep: StepCallback, ktx2: KTX2Loader | null, label: string) {
+/**
+ * parseGlb decodes the GLB; the buffer is named here only, never in `prepareSurfaces`'s closures.
+ * `resourcePath` is what an image `uri` of the GLB resolves against ('' for a GLB that embeds
+ * its images).
+ */
+function parseGlb(buffer: ArrayBuffer, onStep: StepCallback, ktx2: KTX2Loader | null, label: string, resourcePath: string) {
   onStep('materials', 0, 0)
   const loader = withKtx2(new GLTFLoader(stepManager(onStep)), ktx2)
-  return timed(`${label}:gltf-parse`, () => loader.parseAsync(buffer, ''))
+  return timed(`${label}:gltf-parse`, () => loader.parseAsync(buffer, resourcePath))
 }
 
-async function prepareSurfaces(buffer: ArrayBuffer, onStep: StepCallback, mergeLimits: ArrayLimits | null, ktx2: KTX2Loader | null, label: string): Promise<Prepared> {
-  const gltf = await parseGlb(buffer, onStep, ktx2, label)
+async function prepareSurfaces(buffer: ArrayBuffer, onStep: StepCallback, mergeLimits: ArrayLimits | null, ktx2: KTX2Loader | null, label: string, resourcePath: string): Promise<Prepared> {
+  const gltf = await parseGlb(buffer, onStep, ktx2, label, resourcePath)
   const materialsStart = now()
   timedSync(`${label}:markers`, () => dropMarkerObjects(gltf.scene))
   const { mats, groups, owned } = familyMaterials()
