@@ -211,6 +211,12 @@ func documentGLB(m *MaillageMonde, generateur string, extras map[string]any) (*g
 		g   *GroupeMaillage
 	}{{"structure", &m.Structure}, {"structureTerrain", &m.Terrain}, {"decor", &m.Decor}, {"ombre", &m.Ombre}}
 	bin := &tamponGLB{}
+	bin.parallele(travailleursImages()) // LOCAL-CHANGE (infinite-theater-3d): images encoded on several workers, buffer spilled to disk
+	if m.RepertoireTampon != "" {
+		if err := bin.versDisque(m.RepertoireTampon); err != nil {
+			return nil, nil, err
+		}
+	}
 	mats := ecrivainMateriaux{doc: doc, bin: bin, m: m, rangs: map[uint32]int{}}
 	for _, gr := range groupes {
 		if gr.g.Triangles() == 0 {
@@ -220,10 +226,17 @@ func documentGLB(m *MaillageMonde, generateur string, extras map[string]any) (*g
 	}
 	ajouteDecorateurs(doc, bin, m.Decorateurs, mats.rang)
 	ajoutePosesVariante(doc, bin, m.Poses, mats.rang)
+	// LOCAL-CHANGE (infinite-theater-3d): the images still encoding are stored (or failed) before the document is read.
+	bin.vide()
+	if mats.err == nil {
+		mats.err = bin.err
+	}
 	if mats.err != nil {
+		bin.ferme()
 		return nil, nil, fmt.Errorf("material textures: %w", mats.err)
 	}
 	if len(doc.Nodes) == 0 && !m.SansStructure { // LOCAL-CHANGE (infinite-theater-3d): SansStructure
+		bin.ferme()
 		return nil, nil, fmt.Errorf("empty mesh")
 	}
 	scene := extrasSoleil(m.Soleil)
@@ -248,6 +261,7 @@ func documentGLB(m *MaillageMonde, generateur string, extras map[string]any) (*g
 
 // termineGLB pose les noeuds racines de la scene et ecrit le conteneur.
 func termineGLB(w io.Writer, doc *gltfDoc, bin *tamponGLB, racines []int) error {
+	defer bin.ferme()
 	doc.Scenes[0].Nodes = racines
 	doc.Buffers = []gltfBuffer{{ByteLength: bin.Len()}}
 	js, err := json.Marshal(doc)
@@ -263,6 +277,7 @@ type ecrivainMateriaux struct {
 	doc      *gltfDoc
 	bin      *tamponGLB
 	m        *MaillageMonde
+	textures *tableTextures
 	rangs    map[uint32]int
 	masques  masquesGLB
 	couches  couchesGLB
@@ -323,7 +338,7 @@ func (e *ecrivainMateriaux) appliqueImages(g *gltfMaterial, mat Materiau, brute 
 		if !mat.Opaque() && !mat.Vitre() {
 			role = imageEmissionAlpha
 		}
-		tex, err := e.couches.texture(e.doc, e.bin, cleImage{mat.Emissif.Bitmap, role}, e.m.TexturesCouches)
+		tex, err := e.couches.texture(e.doc, e.bin, cleImage{mat.Emissif.Bitmap, role}, e.tables())
 		garde(err)
 		if tex != pasDeTexture && g.EmissiveFactor != nil {
 			g.EmissiveTexture = &gltfTextureInfo{Index: tex, TexCoord: jeu}
@@ -374,7 +389,7 @@ func (e *ecrivainMateriaux) appliqueImages(g *gltfMaterial, mat Materiau, brute 
 		}
 	}
 	if mat.Couches != nil && mat.Opaque() {
-		garde(e.couches.applique(e.doc, e.bin, g, mat.Couches, e.m.TexturesCouches, nouveauDecoupe(masque, mat.Decoupe)))
+		garde(e.couches.applique(e.doc, e.bin, g, mat.Couches, e.tables(), nouveauDecoupe(masque, mat.Decoupe)))
 		if aDecoupe && masque != nil {
 			g.AlphaMode = "MASK"
 			seuil := mat.Decoupe.Seuil
@@ -385,9 +400,9 @@ func (e *ecrivainMateriaux) appliqueImages(g *gltfMaterial, mat Materiau, brute 
 	}
 	switch {
 	case mat.Surface != nil && mat.Opaque() && brute:
-		garde(e.brutes.applique(e.doc, e.bin, g, mat.Surface, e.m.TexturesCouches))
+		garde(e.brutes.applique(e.doc, e.bin, g, mat.Surface, e.tables()))
 	case mat.Surface != nil && mat.Opaque():
-		garde(e.surfaces.applique(e.doc, e.bin, g, mat.Surface, e.m.TexturesCouches))
+		garde(e.surfaces.applique(e.doc, e.bin, g, mat.Surface, e.tables()))
 	}
 	if aDecoupe && masque != nil && mat.Couches == nil {
 		garde(e.masques.applique(e.doc, e.bin, g, mat.Decoupe, *masque))
@@ -526,4 +541,12 @@ func completeA4(b []byte, octet byte) []byte {
 		b = append(b, octet)
 	}
 	return b
+}
+
+// tables rend la vue en lecture des textures du maillage, prise une fois.
+func (e *ecrivainMateriaux) tables() *tableTextures {
+	if e.textures == nil {
+		e.textures = e.m.tableTextures()
+	}
+	return e.textures
 }

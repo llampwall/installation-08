@@ -107,7 +107,7 @@ type cleDecoupee struct {
 // sans aucune couche lisible, g reste inchange. Quand le materiau porte une decoupe, l'alpha de
 // son masque est ecrit dans l'image de couleur de base : le lecteur applique un alpha test sur
 // cette image au lieu de changer de materiau MASK.
-func (cg *couchesGLB) applique(doc *gltfDoc, bin *tamponGLB, g *gltfMaterial, c *Couches, textures map[uint32]Texture, d decoupeCouches) error {
+func (cg *couchesGLB) applique(doc *gltfDoc, bin *tamponGLB, g *gltfMaterial, c *Couches, textures *tableTextures, d decoupeCouches) error {
 	if cg.images == nil {
 		cg.images = map[cleImage]int{}
 	}
@@ -123,7 +123,7 @@ func (cg *couchesGLB) applique(doc *gltfDoc, bin *tamponGLB, g *gltfMaterial, c 
 		decoupeMasque, d = true, sansDecoupe{}
 	}
 	for _, k := range c.Couches {
-		if _, ok := textures[k.Bitmap]; !ok {
+		if !textures.Has(k.Bitmap) {
 			continue
 		}
 		desc, err := cg.couche(doc, bin, k, textures, d, len(descs) == 0)
@@ -186,7 +186,7 @@ func (cg *couchesGLB) applique(doc *gltfDoc, bin *tamponGLB, g *gltfMaterial, c 
 // elle ecrit aussi la copie de son image de couleur avec l'alpha du masque (un canal du masque,
 // ecrit une fois) dans `masqueTex` ; l'index de texture de la couleur reste celui de l'image
 // d'origine, que le lecteur remplacera quand la decoupe est posee.
-func (cg *couchesGLB) couche(doc *gltfDoc, bin *tamponGLB, k Couche, textures map[uint32]Texture, d decoupeCouches, premier bool) (descImage, error) {
+func (cg *couchesGLB) couche(doc *gltfDoc, bin *tamponGLB, k Couche, textures *tableTextures, d decoupeCouches, premier bool) (descImage, error) {
 	role, sorte, roleControle := imageCouleur, sorteCouleurG, imageControle
 	if k.Sorte == CoucheDegrade {
 		sorte = sorteDegradeG
@@ -269,24 +269,45 @@ func baseGenerique(g *gltfMaterial, k Couche, tex, jeu int) {
 }
 
 // texture rend l'index de texture glTF de (bitmap, role), en ecrivant l'image la premiere fois ;
-// pasDeTexture pour un bitmap absent ou non lu.
-func (cg *couchesGLB) texture(doc *gltfDoc, bin *tamponGLB, cle cleImage, textures map[uint32]Texture) (int, error) {
+// pasDeTexture pour un bitmap absent ou non lu. L'image s'encode sur un fil du tampon
+// (tamponGLB.soumet) : sa texture a la demande se decode sur ce fil, et ses octets entrent dans
+// le tampon a leur rang. (LOCAL-CHANGE (infinite-theater-3d))
+func (cg *couchesGLB) texture(doc *gltfDoc, bin *tamponGLB, cle cleImage, textures *tableTextures) (int, error) {
 	if cg.images == nil { // LOCAL-CHANGE (infinite-theater-3d): also called for a light's mask, before any layer
 		cg.images = map[cleImage]int{}
 	}
 	if tex, ok := cg.images[cle]; ok {
 		return tex, nil
 	}
-	t, ok := textures[cle.bitmap]
-	if !ok || cle.bitmap == 0 {
+	if !textures.Has(cle.bitmap) || cle.bitmap == 0 {
 		return pasDeTexture, nil
 	}
-	var buf bytes.Buffer
 	mime := mimePNG
-	var err error
-	switch cle.role {
-	case imageCouleur:
+	if cle.role == imageCouleur || cle.role == imageEmissionAlpha {
 		mime = mimeJPEG
+	}
+	tex := ajouteImageDifferee(doc, bin, mime, func() ([]byte, error) {
+		t, ok := textures.Get(cle.bitmap)
+		if !ok {
+			return nil, fmt.Errorf("image of bitmap %08x: texture unreadable", cle.bitmap)
+		}
+		octets, err := encodeImageCouche(t, cle.role)
+		if err != nil {
+			return nil, fmt.Errorf("image of bitmap %08x: %w", cle.bitmap, err)
+		}
+		return octets, nil
+	})
+	cg.images[cle] = tex
+	return tex, nil
+}
+
+// encodeImageCouche encode l'image que `role` tire de la texture t : PNG, ou JPEG pour une
+// couleur.
+func encodeImageCouche(t Texture, role roleImage) ([]byte, error) {
+	var buf bytes.Buffer
+	var err error
+	switch role {
+	case imageCouleur:
 		err = jpeg.Encode(&buf, t.Image, &jpeg.Options{Quality: qualiteJPEG})
 	case imageControle:
 		err = png.Encode(&buf, canauxControle(t))
@@ -311,15 +332,12 @@ func (cg *couchesGLB) texture(doc *gltfDoc, bin *tamponGLB, cle cleImage, textur
 	case imageASG:
 		err = png.Encode(&buf, canauxASG(t))
 	case imageEmissionAlpha: // LOCAL-CHANGE (infinite-theater-3d)
-		mime = mimeJPEG
 		err = jpeg.Encode(&buf, couleurFoisAlpha(t), &jpeg.Options{Quality: qualiteJPEG})
 	}
 	if err != nil {
-		return 0, fmt.Errorf("image of bitmap %08x: %w", cle.bitmap, err)
+		return nil, err
 	}
-	tex := ajouteImage(doc, bin, buf.Bytes(), mime)
-	cg.images[cle] = tex
-	return tex, nil
+	return buf.Bytes(), nil
 }
 
 // couleurFoisAlpha (LOCAL-CHANGE (infinite-theater-3d)): the RGB of a picture times its alpha, opaque;
@@ -425,7 +443,7 @@ func nouveauDecoupe(masque *Texture, decoupe *Decoupe) decoupeCouches {
 // du masque de decoupe et rend l'index de texture qui la lit. Les images du tampon ne sont jamais
 // reecrites sur place (un reecrit ferait defiler les vues qui suivent) : la copie est ajoutee a la
 // suite, et seules les vues qui lisaient l'image d'origine sont remplacees par le lecteur.
-func couleurMasque(doc *gltfDoc, bin *tamponGLB, textures map[uint32]Texture, k Couche, d decoupePose) int {
+func couleurMasque(doc *gltfDoc, bin *tamponGLB, textures *tableTextures, k Couche, d decoupePose) int {
 	can := 3
 	if d.masque.Monocanal || alphaPlein(d.masque.Image) {
 		can = 0
@@ -434,7 +452,7 @@ func couleurMasque(doc *gltfDoc, bin *tamponGLB, textures map[uint32]Texture, k 
 	if src == 0 {
 		return pasDeTexture
 	}
-	t, ok := textures[src]
+	t, ok := textures.Get(src)
 	if !ok || t.Image == nil {
 		return pasDeTexture
 	}
@@ -459,15 +477,37 @@ func couleurMasque(doc *gltfDoc, bin *tamponGLB, textures map[uint32]Texture, k 
 // ajouteImage ecrit une image encodee dans le tampon (alignee sur 4 octets) et rend l'index de
 // la texture qui la lit avec l'echantillonneur repete du document.
 func ajouteImage(doc *gltfDoc, bin *tamponGLB, data []byte, mime string) int {
-	if len(doc.Samplers) == 0 {
-		doc.Samplers = []gltfSampler{{MagFilter: glLinear, MinFilter: glLinearMipmapLin, WrapS: glRepeat, WrapT: glRepeat}}
-		doc.ExtUsed = append(doc.ExtUsed, extTextureTransform)
-	}
+	assureEchantillonneur(doc)
 	off := bin.Len()
 	bin.ajoute(data)
 	bin.aligne4()
 	doc.BufferViews = append(doc.BufferViews, gltfBufferView{ByteOffset: off, ByteLength: len(data)})
-	doc.Images = append(doc.Images, gltfImage{BufferView: len(doc.BufferViews) - 1, MimeType: mime})
+	return ajouteTexture(doc, len(doc.BufferViews)-1, mime)
+}
+
+// ajouteImageDifferee : ajouteImage dont les octets viennent de `job`, encode sur un fil du
+// tampon (tamponGLB.soumet). Le document recoit tout de suite l'image et sa texture, dans l'ordre
+// de ajouteImage ; la vue de l'image recoit son offset quand ses octets sont ranges.
+func ajouteImageDifferee(doc *gltfDoc, bin *tamponGLB, mime string, job func() ([]byte, error)) int {
+	assureEchantillonneur(doc)
+	doc.BufferViews = append(doc.BufferViews, gltfBufferView{})
+	vue := len(doc.BufferViews) - 1
+	tex := ajouteTexture(doc, vue, mime)
+	bin.soumet(doc, vue, job)
+	return tex
+}
+
+// assureEchantillonneur pose l'echantillonneur repete du document, une fois.
+func assureEchantillonneur(doc *gltfDoc) {
+	if len(doc.Samplers) == 0 {
+		doc.Samplers = []gltfSampler{{MagFilter: glLinear, MinFilter: glLinearMipmapLin, WrapS: glRepeat, WrapT: glRepeat}}
+		doc.ExtUsed = append(doc.ExtUsed, extTextureTransform)
+	}
+}
+
+// ajouteTexture ajoute au document l'image de la vue `vue` et la texture qui la lit.
+func ajouteTexture(doc *gltfDoc, vue int, mime string) int {
+	doc.Images = append(doc.Images, gltfImage{BufferView: vue, MimeType: mime})
 	doc.Textures = append(doc.Textures, gltfTexture{Sampler: 0, Source: len(doc.Images) - 1})
 	return len(doc.Textures) - 1
 }
@@ -499,7 +539,7 @@ func canauxASG(t Texture) *image.NRGBA {
 // masqueStyle (LOCAL-CHANGE (infinite-theater-3d)) rend l'index de texture du masque compose
 // d'un materiau de style Forge (MasqueStyle), ecrit une fois par composition : R, V, B = poids
 // des couches 2, 3, 4. pasDeTexture quand aucune de ses textures n'est lue.
-func (cg *couchesGLB) masqueStyle(doc *gltfDoc, bin *tamponGLB, ms MasqueStyle, textures map[uint32]Texture) (int, error) {
+func (cg *couchesGLB) masqueStyle(doc *gltfDoc, bin *tamponGLB, ms MasqueStyle, textures *tableTextures) (int, error) {
 	if cg.styles == nil {
 		cg.styles = map[MasqueStyle]int{}
 	}
@@ -523,11 +563,11 @@ func (cg *couchesGLB) masqueStyle(doc *gltfDoc, bin *tamponGLB, ms MasqueStyle, 
 // composeMasqueStyle : the weights of ms's channels at the size of its largest texture, and in
 // alpha the opacity of a cut, the ASG's alpha (opaque otherwise); nil when none of its textures
 // is read. A missing texture weighs 0.
-func composeMasqueStyle(ms MasqueStyle, textures map[uint32]Texture) *image.NRGBA {
+func composeMasqueStyle(ms MasqueStyle, textures *tableTextures) *image.NRGBA {
 	var srcs [3]*image.NRGBA
 	w, h := 0, 0
 	for i, id := range []uint32{ms.Masque0, ms.Masque1, ms.ASG} {
-		if t, ok := textures[id]; ok && id != 0 && t.Image != nil {
+		if t, ok := textures.Get(id); ok && id != 0 && t.Image != nil {
 			srcs[i] = t.Image
 			w, h = max(w, t.Image.Rect.Dx()), max(h, t.Image.Rect.Dy())
 		}

@@ -57,7 +57,7 @@ func TestLectureHauteurEtMatiere(t *testing.T) {
 	img := image.NewNRGBA(image.Rect(0, 0, 1, 1))
 	copy(img.Pix, []byte{10, 20, 30, 40})
 	g := &gltfMaterial{Extras: map[string]any{}}
-	err := (&couchesGLB{}).applique(doc, bin, g, got, map[uint32]Texture{1: {Image: img}, 2: {Image: img}, 3: {Image: img}}, nil)
+	err := (&couchesGLB{}).applique(doc, bin, g, got, tableDe(map[uint32]Texture{1: {Image: img}, 2: {Image: img}, 3: {Image: img}}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func TestImagesHauteurConserventCanaux(t *testing.T) {
 		{imageMacroHauteur, color.NRGBA{82, 99, 242, 170}},
 		{imageControleHauteur, color.NRGBA{242, 82, 170, 99}},
 	} {
-		index, err := cg.texture(doc, bin, cleImage{1, cas.role}, map[uint32]Texture{1: {Image: src}})
+		index, err := cg.texture(doc, bin, cleImage{1, cas.role}, tableDe(map[uint32]Texture{1: {Image: src}}))
 		if err != nil {
 			t.Fatal(err)
 		}

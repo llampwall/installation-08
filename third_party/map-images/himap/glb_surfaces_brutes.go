@@ -36,7 +36,7 @@ type surfacesBrutesGLB struct {
 }
 
 // applique publie dans g les images brutes de la surface s, lues dans `textures` (absente : -1).
-func (sb *surfacesBrutesGLB) applique(doc *gltfDoc, bin *tamponGLB, g *gltfMaterial, s *SurfaceDure, textures map[uint32]Texture) error {
+func (sb *surfacesBrutesGLB) applique(doc *gltfDoc, bin *tamponGLB, g *gltfMaterial, s *SurfaceDure, textures *tableTextures) error {
 	if sb.images == nil {
 		sb.images, sb.normales = map[uint32]int{}, map[uint32]int{}
 	}
@@ -57,7 +57,7 @@ func (sb *surfacesBrutesGLB) applique(doc *gltfDoc, bin *tamponGLB, g *gltfMater
 	g.PBR.BaseColorFactor = [4]float32{1, 1, 1, 1}
 	g.PBR.MetallicFactor, g.PBR.RoughnessFactor = 0, 1
 	g.Extras[CleSurfaceBrute] = rangs
-	t, ok := textures[s.Normale]
+	t, ok := textures.Get(s.Normale)
 	if !ok || s.Normale == 0 {
 		return nil
 	}
@@ -75,8 +75,8 @@ func (sb *surfacesBrutesGLB) applique(doc *gltfDoc, bin *tamponGLB, g *gltfMater
 }
 
 // image rend le rang glTF de la texture brute du bitmap `id` (-1 : absent ou non lu).
-func (sb *surfacesBrutesGLB) image(doc *gltfDoc, bin *tamponGLB, id uint32, textures map[uint32]Texture) (int, error) {
-	t, ok := textures[id]
+func (sb *surfacesBrutesGLB) image(doc *gltfDoc, bin *tamponGLB, id uint32, textures *tableTextures) (int, error) {
+	t, ok := textures.Get(id)
 	if !ok || id == 0 || imageVide(t) {
 		return -1, nil
 	}

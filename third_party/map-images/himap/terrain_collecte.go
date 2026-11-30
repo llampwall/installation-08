@@ -117,7 +117,7 @@ func (m *MaillageMonde) resoutTexturesTerrain(ctx context.Context, idx *ModuleIn
 		m.Materiaux[id] = mat
 		for _, k := range mat.Couches.Couches {
 			for _, b := range []uint32{k.Bitmap, k.Normale, k.Controle} {
-				if _, ok := m.TexturesCouches[b]; ok || b == 0 {
+				if m.aTexture(b) || b == 0 {
 					continue
 				}
 				t, err := LitBitmap(idx, b, m.capsFor().Couche) // LOCAL-CHANGE (infinite-theater-3d)
@@ -129,7 +129,7 @@ func (m *MaillageMonde) resoutTexturesTerrain(ctx context.Context, idx *ModuleIn
 				m.TexturesCouches[b] = t
 			}
 		}
-		if _, ok := m.TexturesCouches[mat.Couches.Couches[0].Bitmap]; !ok {
+		if !m.aTexture(mat.Couches.Couches[0].Bitmap) {
 			return fmt.Errorf("terrain: unreadable texture %08x", mat.Couches.Couches[0].Bitmap)
 		}
 	}

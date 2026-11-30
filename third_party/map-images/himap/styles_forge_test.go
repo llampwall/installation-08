@@ -323,14 +323,14 @@ func TestDecoupeMasqueStyle(t *testing.T) {
 	}
 	tex[0xA1] = Texture{Image: img([4]uint8{200, 100, 0, 255})}
 	tex[0xA2] = Texture{Image: img([4]uint8{255, 0, 255, 64})}
-	if got := composeMasqueStyle(MasqueStyle{Masque0: 0xA1, ASG: 0xA2, Canaux: c.Style.Canaux, Salete: 1, Decoupe: true}, tex); got.Pix[3] != 64 || got.Pix[7] != 191 || got.Pix[0] != 200 || got.Pix[1] != 100 || got.Pix[2] != 255 {
+	if got := composeMasqueStyle(MasqueStyle{Masque0: 0xA1, ASG: 0xA2, Canaux: c.Style.Canaux, Salete: 1, Decoupe: true}, tableDe(tex)); got.Pix[3] != 64 || got.Pix[7] != 191 || got.Pix[0] != 200 || got.Pix[1] != 100 || got.Pix[2] != 255 {
 		t.Fatalf("mask pixels %v", got.Pix)
 	}
 	d := &Decoupe{Bitmap: 0xA2, Echelle: [2]float32{1, 1}, Puissance: 1, Seuil: 0.5, AlphaSeul: true}
 	asg := tex[0xA2]
 	g := &gltfMaterial{Extras: map[string]any{}}
 	doc := &gltfDoc{}
-	if err := (&couchesGLB{}).applique(doc, &tamponGLB{}, g, c, tex, nouveauDecoupe(&asg, d)); err != nil {
+	if err := (&couchesGLB{}).applique(doc, &tamponGLB{}, g, c, tableDe(tex), nouveauDecoupe(&asg, d)); err != nil {
 		t.Fatal(err)
 	}
 	raw, _ := json.Marshal(g.Extras["couches"])

@@ -25,7 +25,7 @@ func TestRangCoucheSautee(t *testing.T) {
 	}
 	img := image.NewNRGBA(image.Rect(0, 0, 1, 1))
 	g := &gltfMaterial{Extras: map[string]any{}}
-	err := (&couchesGLB{}).applique(&gltfDoc{}, &tamponGLB{}, g, got, map[uint32]Texture{1: {Image: img}, 2: {Image: img}, 3: {Image: img}}, nil)
+	err := (&couchesGLB{}).applique(&gltfDoc{}, &tamponGLB{}, g, got, tableDe(map[uint32]Texture{1: {Image: img}, 2: {Image: img}, 3: {Image: img}}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

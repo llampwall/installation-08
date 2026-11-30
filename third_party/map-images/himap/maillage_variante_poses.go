@@ -347,7 +347,7 @@ func (m *MaillageMonde) garderCouches(id uint32) bool {
 		return false
 	}
 	for _, c := range mat.Couches.Couches {
-		if _, ok := m.TexturesCouches[c.Bitmap]; ok {
+		if m.aTexture(c.Bitmap) {
 			return true
 		}
 	}

@@ -155,6 +155,12 @@ type OptionsCuisson struct {
 	// terrain triangle instead of failing. A Forge map on the blank canvas (fo11_blank, Empyrean)
 	// has its whole world in the variant layer: its canvas mesh only carries the sky and the light.
 	AccepteSansStructure bool // LOCAL-CHANGE (infinite-theater-3d)
+	// TexturesALaDemande (LOCAL-CHANGE (infinite-theater-3d)) makes CollecteMaillageMonde read each
+	// layer texture once to check it, then drop its pixels: the GLB writer decodes it again when its
+	// image is written, so a build holds a few decoded textures instead of all of them. The game
+	// index then stays open until the mesh's Ferme: the caller closes it once the GLB is written.
+	// False keeps every texture decoded.
+	TexturesALaDemande bool
 	// CheminModuleCarte est le .module `pc` de la carte elle-meme quand sa geometrie vit dans un
 	// autre (Live Fire : module commun) : son scenario (`levl`) pose les objets hors du sbsp, et lui
 	// et son jumeau `any` portent leurs tags (CollecteMaillageMonde). Vide = CheminModule.

@@ -106,6 +106,7 @@ func EcritGLBCiel(w io.Writer, m *MaillageMonde, generateur string, extras map[s
 	if err != nil {
 		return err
 	}
+	defer bin.ferme()
 	if ciel != nil {
 		v := map[string]any{}
 		if ciel.IntensiteSoleil != nil && (m.Soleil == nil || !m.Soleil.AvecIntensite) {
