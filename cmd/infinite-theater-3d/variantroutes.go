@@ -78,8 +78,23 @@ func variantCacheKey(asset, version, module, build, mode string, quality meshjob
 	return fmt.Sprintf("%x", h.Sum(nil))
 }
 
+// matchVariantCacheKey is the content key of a match's variant layer: its map asset and
+// version (stats-full.json), the map module and game build of its summary, its mode, the quality
+// and its variant file. "" when an input is missing (the layer is then built and not cached).
+// A stored match and the early build of a fetch (earlyMatches) reach it with the same summary
+// fields, so both look up and fill the same cache entry.
+func matchVariantCacheKey(root *store.Root, id string, meta store.Match, mode string, quality meshjobs.Quality) string {
+	var payload matchPayload
+	stats, statsErr := os.ReadFile(variantPath(root, id, "stats-full.json"))
+	mvar, mvarErr := os.ReadFile(variantPath(root, id, "map.mvar"))
+	if statsErr != nil || mvarErr != nil || json.Unmarshal(stats, &payload) != nil {
+		return ""
+	}
+	return variantCacheKey(payload.Info.Map.ID, payload.Info.Map.Version, meta.MapModule, meta.Build, mode, quality, mvar)
+}
+
 func buildMatchVariant(ctx context.Context, root *store.Root, id, game, out string, quality meshjobs.Quality) (meshjobs.BuildResult, error) {
-	meta, err := root.MatchMeta(id)
+	meta, err := matchMetaForBuild(root, id)
 	if err != nil {
 		return meshjobs.BuildResult{}, err
 	}
@@ -90,20 +105,14 @@ func buildMatchVariant(ctx context.Context, root *store.Root, id, game, out stri
 	if err != nil {
 		return meshjobs.BuildResult{}, err
 	}
-	var payload matchPayload
-	stats, statsErr := os.ReadFile(variantPath(root, id, "stats-full.json"))
-	mvar, mvarErr := os.ReadFile(variantPath(root, id, "map.mvar"))
 	cache := ""
-	if statsErr == nil && mvarErr == nil && json.Unmarshal(stats, &payload) == nil {
-		key := variantCacheKey(payload.Info.Map.ID, payload.Info.Map.Version, meta.MapModule, meta.Build, mode, quality, mvar)
-		if key != "" {
-			cache = filepath.Join(root.Dir(), "variant-cache", key+".glb")
-			if glbVariantCurrent(cache) {
-				if err := root.WriteCopy(out, cache); err == nil {
-					info, err := os.Stat(out)
-					if err == nil {
-						return meshjobs.BuildResult{Bytes: info.Size()}, nil
-					}
+	if key := matchVariantCacheKey(root, id, meta, mode, quality); key != "" {
+		cache = filepath.Join(root.Dir(), "variant-cache", key+".glb")
+		if glbVariantCurrent(cache) {
+			if err := root.WriteCopy(out, cache); err == nil {
+				info, err := os.Stat(out)
+				if err == nil {
+					return meshjobs.BuildResult{Bytes: info.Size()}, nil
 				}
 			}
 		}

@@ -88,23 +88,24 @@ func runImport(args []string) error {
 	return buildStored(root, matchID, f)
 }
 
-func buildStored(root *store.Root, matchID string, f importFlags) error {
+// storedDecodeInput is the input of the decode of a stored match.
+func storedDecodeInput(root *store.Root, matchID string, f importFlags) build.Input {
 	chunkDir, _ := root.MatchChunksDir(matchID)
 	_, zone, err := matchObjectiveCatalog(root, matchID)
 	if err != nil {
 		slog.Warn("derive build objectives", "id", matchID, "err", err)
 	}
-	doc, report, err := build.Build(context.Background(), build.Input{
-		ChunkDir:     chunkDir,
-		Zone:         zone,
-		ManifestPath: optionalPath(root.MatchManifestPath(matchID)),
-		StatsPath:    optionalPath(root.MatchStatsPath(matchID)),
-		CatalogPath:  f.catalog,
-		MatchID:      matchID,
-		MapName:      f.mapName,
-		MatchMap:     storedMapLink(root, matchID),
-		ForgeMap:     storedForgeMap(root, matchID),
-	})
+	in := mapIdentityInput(root, matchID, f.mapName, f.catalog)
+	in.ChunkDir = chunkDir
+	in.Zone = zone
+	in.ManifestPath = optionalPath(root.MatchManifestPath(matchID))
+	in.StatsPath = optionalPath(root.MatchStatsPath(matchID))
+	in.MatchID = matchID
+	return in
+}
+
+func buildStored(root *store.Root, matchID string, f importFlags) error {
+	doc, report, err := build.Build(context.Background(), storedDecodeInput(root, matchID, f))
 	if err != nil {
 		return fmt.Errorf("build %s: %w", matchID, err)
 	}
@@ -134,16 +135,11 @@ func buildStored(root *store.Root, matchID string, f importFlags) error {
 		fmt.Printf("rebuilt %s\n", matchID)
 		return nil
 	}
-	if err := root.SaveMatchMeta(matchID, store.Match{
-		MatchID:    matchID,
-		MapName:    report.MapName,
-		MapAssetID: report.MapAssetID,
-		MapModule:  report.MapModule,
-		Build:      report.Build,
-		DurationMS: report.DurationMS,
-		Players:    rosterOf(doc, optionalPath(root.MatchStatsPath(matchID))),
-		ImportedAt: time.Now().UTC().Format(time.RFC3339),
-	}); err != nil {
+	meta := matchOfIdentity(matchID, report.Identity())
+	meta.DurationMS = report.DurationMS
+	meta.Players = rosterOf(doc, optionalPath(root.MatchStatsPath(matchID)))
+	meta.ImportedAt = time.Now().UTC().Format(time.RFC3339)
+	if err := root.SaveMatchMeta(matchID, meta); err != nil {
 		return fmt.Errorf("write match summary %s: %w", matchID, err)
 	}
 	fmt.Printf("imported %s (map %s, build %s)\n", matchID, report.MapName, report.Build)
@@ -195,6 +191,33 @@ func rosterOf(doc replay.ReplayDocument, statsPath string) []store.Player {
 		out = append(out, pl)
 	}
 	return out
+}
+
+// mapIdentityInput is the part of a decode's input that names the match's map: the display
+// name override, the catalog override, the map link of the stored map-mode pair and the Forge
+// canvas of the stored map variant. The decode (buildStored) and the early identity read of a
+// fetch (prefetchBuilds) both start from it, so a map is resolved to the same module by both.
+func mapIdentityInput(root *store.Root, matchID, mapName, catalog string) build.Input {
+	return build.Input{
+		CatalogPath: catalog,
+		MapName:     mapName,
+		MatchMap:    storedMapLink(root, matchID),
+		ForgeMap:    storedForgeMap(root, matchID),
+	}
+}
+
+// matchOfIdentity is the match summary's header: the id and the fields chunk_00 gives. The
+// decode saves it (completed with the duration, the roster and the import time) as match.json;
+// the early build step of a fetch uses it, unsaved, as the summary the builds read before the
+// decode has written one.
+func matchOfIdentity(matchID string, ident build.Chunk0Identity) store.Match {
+	return store.Match{
+		MatchID:    matchID,
+		MapName:    ident.MapName,
+		MapAssetID: ident.MapAssetID,
+		MapModule:  ident.MapModule,
+		Build:      ident.Build,
+	}
 }
 
 // storedMapLink reads the map the match's stored map-mode pair names (MapLink: asset id and

@@ -27,13 +27,15 @@ func meshKeyOf(meta store.Match) string {
 	return meta.MapModule
 }
 
-// forgeMeshMatch returns a stored match whose world mesh is the Forge map `key` and whose map
-// variant is in the store; false when no stored match is one.
+// forgeMeshMatch returns a match whose world mesh is the Forge map `key` and whose map variant
+// is in the store: a stored match, or a match being fetched whose summary the early build step
+// holds (earlyMatches). False when no match is one.
 func forgeMeshMatch(root *store.Root, key string) (store.Match, bool) {
 	ms, err := root.ListMatches()
 	if err != nil {
 		return store.Match{}, false
 	}
+	ms = append(ms, earlyMatches.list(root)...)
 	for _, m := range ms {
 		if m.MapAssetID == key && meshKeyOf(m) == key && hasMatchMvar(root, m.MatchID) {
 			return m, true

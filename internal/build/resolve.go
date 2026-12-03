@@ -32,13 +32,20 @@ import (
 // chunk_00 carries a map asset id, and the identity table (internal/refdata) says what that
 // map is. The bounds themselves are never in the film.
 func resolveMapEntry(in Input) (decfilm.MapQuantEntry, error) {
+	return resolveMapEntryFrom(in, func() ([]byte, error) { return readChunk0(in.ChunkDir, in.ManifestPath) })
+}
+
+// resolveMapEntryFrom is resolveMapEntry with the source of chunk_00 given by the caller: the
+// decode reads it through the whole film, the early identity read (IdentityOfFilmDir) reads the
+// one file. The resolution itself, name then catalog then Forge canvas, exists once, here.
+func resolveMapEntryFrom(in Input, chunk0 func() ([]byte, error)) (decfilm.MapQuantEntry, error) {
 	catalog, err := catalogOf(in)
 	if err != nil {
 		return decfilm.MapQuantEntry{}, err
 	}
 	name := in.MapName
 	if name == "" {
-		resolved, err := mapNameFromFilm(in)
+		resolved, err := mapNameFromFilm(in, chunk0)
 		if err != nil {
 			if entry, ok := forgeCanvasEntry(catalog, in.ForgeMap); ok {
 				return entry, nil
@@ -78,8 +85,8 @@ func forgeCanvasEntry(catalog *decfilm.MapQuantCatalog, forge *ForgeMap) (decfil
 // mapNameFromFilm resolves the map's display name from the film's own identity: chunk_00's
 // map asset id looked up in the identity table. A film without a readable chunk_00, or an
 // asset id the table does not hold, is a clear error that says to pass --map.
-func mapNameFromFilm(in Input) (string, error) {
-	chunk0, err := readChunk0(in.ChunkDir, in.ManifestPath)
+func mapNameFromFilm(in Input, readChunk func() ([]byte, error)) (string, error) {
+	chunk0, err := readChunk()
 	if err != nil {
 		return "", fmt.Errorf("cannot resolve the map from the film (pass --map with the display name): %w", err)
 	}
