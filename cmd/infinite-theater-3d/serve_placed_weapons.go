@@ -82,7 +82,7 @@ func placedWeaponCandidates(variant *mapvar.Variant, pads, candidates []replay.W
 		c.Weapon = fmt.Sprintf("0x%08X", id)
 		spot := replay.MapWeaponPadDTO{X: c.X, Y: c.Y, Z: c.Z, Pad: len(pads), Family: "placed", Forward: axisOf(o.Forward), Up: axisOf(o.Up)}
 		if o.Scale != nil {
-			spot.Scale = []float32{float32(o.Scale.X), float32(o.Scale.Y), float32(o.Scale.Z)}
+			spot.Scale = &[3]float32{float32(o.Scale.X), float32(o.Scale.Y), float32(o.Scale.Z)}
 		}
 		pads = append(pads, c)
 		spots = append(spots, spot)

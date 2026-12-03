@@ -23,18 +23,13 @@
  * `replayReadyTypes.ts` since 2026-09-05: a MOVE, without a line changed, to get back
  * under the 500-line threshold. This file keeps THE FUNCTION, and re-exports them.
  */
+import { filmActionsOf } from '@/lib/replay/filmActions'
 import { decodeFullRate, decodeFullRateFlight, type ReplayFullRateFlightRaw } from '@/lib/replay/replayFullRate'
 import { normalizeScoreTimeline } from '@/lib/replay/scoreTimeline'
 import { markTranslocationCuts } from '@/lib/replay/translocationCuts'
 import type { ReplayDocument } from '@/lib/api/types'
 
 import type { ReplayDocumentReady, ReplayGrenadeDetonation, ReplayProjectileAttach, ReplayStep, ReplayXY } from './replayReadyTypes'
-
-/**
- * The grid step of a document that does not publish `frameIntervalMs`: the producer's own
- * (`DefaultFrameIntervalMS`, `libs/film/replay/build.go`).
- */
-const DEFAULT_GRID_STEP_MS = 100
 
 /**
  * THE `*Ready` TYPES ARE RE-EXPORTED HERE, and this is not a courtesy barrel: they live
@@ -175,15 +170,16 @@ export function normalizeReplayDocument(raw: ReplayDocument): ReplayDocumentRead
     // PLAYER ACTIONS (schema 107): absent = artifact predating this, or nothing read —
     // `coverage.playerActions` tells them apart.
     drawnWeapons: raw.drawnWeapons ?? [],
-    damages: raw.damages ?? [],
+    // DAMAGE (`damage[]`, one row per message that hurts a published life): rendering reads it as
+    // `damages`, by victim slot (`slot`) and author slot (`by`, absent when the message names none).
+    damages: (raw.damage ?? []).flatMap((d) => (d.slot === undefined ? [] : [{ ...d, slot: d.slot }])),
+    // THE KILL CAUSES are the application's own root key, written by the server next to the
+    // decoder's document (`ReplayKillCause`).
     killCauses: raw.killCauses ?? [],
-    // PLAYER GESTURES (schema 108), same rule. Since schema 111 each action carries `ms`
-    // (the millisecond instant since the grid's origin) and the jump read from the command
-    // (`jump`) joins them; an older artifact only has the frame, and `ms` there is the start of the
-    // frame: frame precision, not a reading.
-    actions: (raw.actions ?? []).map((a) =>
-      a.ms === undefined ? { ...a, ms: a.t * (raw.frameIntervalMs ?? DEFAULT_GRID_STEP_MS) } : a,
-    ),
+    // PLAYER GESTURES: the decoder's `gestures[]` (melee, throwStart) and `reloads[]` name their
+    // author by film player index; rendering reads one list by life (`filmActionsOf`, which
+    // says how the place becomes a slot). The server's ledger builds the same list.
+    actions: filmActionsOf(raw),
     // CARRIED EQUIPMENT (schema 95): its two nested arrays are also filled in.
     carriedEquipment: (raw.carriedEquipment ?? []).map((c) => ({
       ...c,
@@ -279,7 +275,7 @@ export function normalizeReplayDocument(raw: ReplayDocument): ReplayDocumentRead
         p,
         z: pr.z && pr.z.length === p.length ? pr.z : undefined,
         ...(rawFullRate && raw.frameIntervalMs ? { fullRate: decodeFullRateFlight(rawFullRate, raw.frameIntervalMs) } : {}),
-        // `attach` (schema 128): kept only whole; an older artifact has none.
+        // `attach`: kept only whole, its pose dequantized.
         attach: attachOf((pr as { attach?: unknown }).attach),
       }
     }),
@@ -369,10 +365,29 @@ function grenadeDetonationOf(raw: unknown): ReplayGrenadeDetonation | undefined 
   return { t: d.t as number, x: d.x as number, y: d.y as number, z: d.z as number }
 }
 
-/** attachOf: a projectile's published attach (schema 128) when every field is there, undefined otherwise. */
+/**
+ * The half-range, in world units, of the three 16-bit quanta of an attach's `pose`. The decoder
+ * publishes them RAW and says the film gives neither range nor unit; this one is MEASURED, on 36
+ * grenades stuck to a player, in the viewer's own animated Spartan (`attachCalibration.research.test.ts`):
+ * each quantum is symmetric over [-2, 2] u, read at its midpoint, as Halo axes of the parent's node.
+ */
+const ATTACH_POSE_HALF_RANGE = 2
+
+/** dequantizeAttachPose: a pose quantum (0..65535) in world units, rounded to the millimeter. */
+function dequantizeAttachPose(q: number): number {
+  const v = ATTACH_POSE_HALF_RANGE * ((2 * (q + 0.5)) / 65536 - 1)
+  return (Math.sign(v) * Math.round(Math.abs(v) * 1000)) / 1000
+}
+
+/**
+ * attachOf: a projectile's published attach when every field is there, undefined otherwise. Its pose
+ * arrives as the film's three raw quanta; the boundary dequantizes it ONCE, so the three readers
+ * (stuck grenades, flights, shots) see world units.
+ */
 function attachOf(raw: unknown): ReplayProjectileAttach | undefined {
   const a = raw as Partial<ReplayProjectileAttach> | undefined
   if (!a || !Number.isFinite(a.fromFrame) || !Number.isFinite(a.parentSlot) || !Number.isFinite(a.node)) return undefined
   if (!Array.isArray(a.pose) || a.pose.length !== 3 || !a.pose.every(Number.isFinite)) return undefined
-  return { fromFrame: a.fromFrame as number, parentSlot: a.parentSlot as number, node: a.node as number, pose: [a.pose[0], a.pose[1], a.pose[2]] }
+  const [x, y, z] = a.pose.map(dequantizeAttachPose)
+  return { fromFrame: a.fromFrame as number, parentSlot: a.parentSlot as number, node: a.node as number, pose: [x, y, z] }
 }

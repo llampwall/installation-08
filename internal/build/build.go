@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only. Additional terms: see NOTICE.md.
 
 // Package build turns a folder of theater film chunks into the replay document the viewer
-// reads, in process, with no LevelUp application code: the vendored decoder is the whole
+// reads, in process, with no LevelUp application code: the published decoder is the whole
 // pipeline (film load, killsource, statborg second decode, document assembly). The map
 // quantization catalog defaults to the embedded reference catalog (internal/refdata); a
 // given path overrides it.
@@ -150,10 +150,10 @@ var MemoryLimitBytes = memguard.HardLimitFor(memguard.DefaultLimitGiB)
 //
 // THE GUARD MEASURES AND STOPS THE WHOLE PROCESS (os.Exit), so a long-lived process must not
 // call Build itself: the app runs it in a child process (cmd/infinite-theater-3d/decodechild.go).
-func Build(ctx context.Context, in Input) (replay.ReplayDocument, Report, error) {
+func Build(ctx context.Context, in Input) (Document, Report, error) {
 	entry, err := resolveMapEntry(in)
 	if err != nil {
-		return replay.ReplayDocument{}, Report{}, err
+		return Document{}, Report{}, err
 	}
 	matchID := resolveMatchID(in)
 	guard := memguard.Arm(ctx, "infinite-theater-3d decode", memguard.DefaultLimitGiB,
@@ -165,7 +165,7 @@ func Build(ctx context.Context, in Input) (replay.ReplayDocument, Report, error)
 
 	film, hadManifest := loadFilm(ctx, in, matchID)
 	if film == nil {
-		return replay.ReplayDocument{}, Report{}, fmt.Errorf("%w: %s", ErrUnreadable, in.ChunkDir)
+		return Document{}, Report{}, fmt.Errorf("%w: %s", ErrUnreadable, in.ChunkDir)
 	}
 	report := newReport(matchID, in, entry.Module, hadManifest)
 	fillMapIdentity(&report, in, film.Chunk(0))
@@ -175,12 +175,12 @@ func Build(ctx context.Context, in Input) (replay.ReplayDocument, Report, error)
 	doc, err := replay.BuildFromFilm(ctx, matchID, in.TitleSlug, film,
 		buildOptions(ctx, matchID, film, deaths, killsource, in, entry))
 	if err != nil {
-		return replay.ReplayDocument{}, report, fmt.Errorf("decode %s: %w", matchID, err)
+		return Document{}, report, fmt.Errorf("decode %s: %w", matchID, err)
 	}
 	fillReport(&report, doc, killsource)
 	report.KillDetails = killDetails(killsource, deaths)
 	report.Events = filmEvents(ctx, matchID, film)
-	return doc, report, nil
+	return Document{ReplayDocument: doc, KillCauses: killCausesOf(killsource, deaths, doc.Tracks)}, report, nil
 }
 
 // loadFilm loads the chunks once, merging the manifest index when it is readable. It

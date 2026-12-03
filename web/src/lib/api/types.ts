@@ -3308,6 +3308,25 @@ interface ReplayDocumentDeltaLayers {
   weaponChanges?: ReplayWeaponChange[] | null
   equipmentChanges?: ReplayEquipmentChange[] | null
   groundWeapons?: ReplayGroundWeapon[] | null
+  /** The application's own root key, added to the decoder's document (`ReplayKillCause`). */
+  killCauses?: ReplayKillCause[] | null
+}
+
+/**
+ * ReplayKillCause — the cause of one kill, dated on the kill feed's clock (`feedMs`, the MATCH
+ * axis `originMs` anchors): the killer's xuid, the victim's when the feed names one, the damage
+ * source's `class` (`weapon`, `melee`, `grenade`, `vehicle`, `explosive`, `environment`,
+ * `unknown`) and its damage modifier under the engine's name (`Headshot`, `SilentMelee`, ...),
+ * absent for none. NOT PART OF THE DECODER'S DOCUMENT: the server writes it next to it
+ * (`internal/build.KillCause`, from the killsource pass), which is why it is written here and
+ * not generated.
+ */
+export interface ReplayKillCause {
+  feedMs: number
+  killer: string
+  victim?: string
+  class: string
+  category?: string
 }
 
 export type ReplayDocument = components['schemas']['ReplayDocument'] &

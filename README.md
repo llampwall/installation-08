@@ -139,11 +139,11 @@ release, because the version name is baked in.
 
 - **[JGtm](https://github.com/JGtm)**: [LevelUp](https://github.com/JGtm/LevelUp) and its
   published modules this project vendors and builds on:
-  [halo-infinite-film-decoder](https://github.com/JGtm/halo-infinite-film-decoder),
-  [halo-infinite-map-images](https://github.com/JGtm/halo-infinite-map-images), and
+  [halo-infinite-map-images](https://github.com/JGtm/halo-infinite-map-images) and
   [halo-infinite-files-reader](https://github.com/JGtm/halo-infinite-files-reader)
-  (GPL-3.0-only as a whole, with its vendored `ooz` decompressor; the others are AGPL-3.0), plus
-  [halo-api](https://github.com/JGtm/halo-api) (used directly as a Go module, not vendored).
+  (GPL-3.0-only as a whole, with its vendored `ooz` decompressor; the other is AGPL-3.0), plus
+  [halo-infinite-film-decoder](https://github.com/JGtm/halo-infinite-film-decoder) (AGPL-3.0) and
+  [halo-api](https://github.com/JGtm/halo-api) (used directly as Go modules, not vendored).
   The replay sound set was hand-produced by LevelUp. See
   [third_party/README.md](third_party/README.md) for versions and the changes made here.
 - **[TheHaloArchive](https://github.com/TheHaloArchive)**: [ekur](https://github.com/TheHaloArchive/ekur)
@@ -153,8 +153,8 @@ release, because the version name is baked in.
   follows the tag reading approach of infinite-rs 0.13.2 (Surasia, Unlicense OR MIT).
   GPL-3.0-or-later can be combined with this project's AGPL-3.0.
 - **[Den Delimarsky](https://github.com/dend)**: [OpenSpartan](https://github.com/OpenSpartan)'s
-  libfilmshell (MIT), the Rust decoder of the match film format whose vocabulary the vendored
-  `film-decoder` maps to (`third_party/film-decoder/GLOSSARY.md`). No libfilmshell code is
+  libfilmshell (MIT), the Rust decoder of the match film format whose vocabulary the published
+  `film-decoder` maps to (its `GLOSSARY.md`, in the module). No libfilmshell code is
   included.
 - **[Gravemind2401](https://github.com/Gravemind2401)**: [Reclaimer](https://github.com/Gravemind2401/Reclaimer)
   (GPL-3.0): several tag layouts and rules in the vendored `map-images` module were first

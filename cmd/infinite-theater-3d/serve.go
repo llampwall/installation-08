@@ -28,7 +28,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/JGtm/halo-infinite-film-decoder/replay"
 	"github.com/llampwall/infinite-theater-3d/internal/meshjobs"
 	"github.com/llampwall/infinite-theater-3d/internal/store"
 	"github.com/llampwall/infinite-theater-3d/internal/weapons"
@@ -426,7 +425,7 @@ func (h serverHandlers) waitForRecode(ctx context.Context, id string) {
 		return
 	}
 	// A current document (or one this process already re-coded) is served without a job.
-	if sv, ok := storedReplaySchemaVersion(h.root, id); ok && sv >= replay.SchemaVersion {
+	if sv, ok := storedReplaySchemaVersion(h.root, id); ok && schemaCurrent(sv) {
 		return
 	}
 	// A re-code this process already failed: serving it again would only fail the same way;

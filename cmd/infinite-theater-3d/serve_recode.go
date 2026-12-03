@@ -2,7 +2,7 @@
 
 // serve_recode.go — auto re-decode of stored matches whose replay document is behind the
 // current decoder. When a match is opened and its stored replay.json.gz records a schema
-// version older than replay.SchemaVersion, the server re-decodes the film from the stored
+// version other than replay.SchemaVersion, the server re-decodes the film from the stored
 // chunks as a job on the mesh build runner (the viewer sees it in the Optimizing assets
 // banner), and the open waits on that job (the map build's own behavior: the old document is
 // not served while the new one is still missing). The decode runs in a child process
@@ -42,13 +42,21 @@ func recodeJobID(key string) (string, bool) {
 	return id, ok && store.MatchIDValid(id)
 }
 
+// schemaCurrent says whether a stored document's schema version is the one the linked
+// decoder emits. The comparison is for equality, not "at least": the number is a version of
+// the published decoder's own document, not a clock that only goes up. A document written
+// by an earlier build of the application carried the number of the decoder copy that build
+// shipped (130, above the published 127), and it has that copy's shape, so it must be
+// re-coded as well.
+func schemaCurrent(version int) bool { return version == replay.SchemaVersion }
+
 // recodeReady says whether the match's stored document is current: replay.json.gz is on
 // disk and records the decoder's current schema version. A document whose schemaVersion
 // the decoder no longer emits is not ready, so the build flow re-decodes it (the same
 // mechanism that rebuilds a map GLB in an older build format, jobModuleOutdated).
 func recodeReady(root *store.Root, id string) bool {
 	sv, ok := storedReplaySchemaVersion(root, id)
-	return ok && sv >= replay.SchemaVersion
+	return ok && schemaCurrent(sv)
 }
 
 // storedReplaySchemaVersion reads the schemaVersion field of the stored replay document.
@@ -127,7 +135,7 @@ func recodeInProcess(ctx context.Context, root *store.Root, id string) (meshjobs
 	// Confirm the document landed at the current schema before the job reports success: a
 	// decode that wrote an older one (a regression in the decoder) is not ready.
 	sv, ok := storedReplaySchemaVersion(root, id)
-	if !ok || sv < replay.SchemaVersion {
+	if !ok || !schemaCurrent(sv) {
 		return meshjobs.BuildResult{}, os.ErrNotExist
 	}
 	return meshjobs.BuildResult{Bytes: int64(storedReplayBytes(root, id))}, nil
@@ -242,7 +250,7 @@ func runRecodeAll(args []string) error {
 		id := meta.MatchID
 		// Only matches with a stored document behind the decoder are re-coded; a current
 		// document is left exactly as it is.
-		if sv, ok := storedReplaySchemaVersion(root, id); ok && sv >= replay.SchemaVersion {
+		if sv, ok := storedReplaySchemaVersion(root, id); ok && schemaCurrent(sv) {
 			continue
 		}
 		chunks, err := root.MatchChunksDir(id)

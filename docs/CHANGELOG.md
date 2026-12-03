@@ -9,6 +9,7 @@
 - The Shock Rifle fires with the game's own shot instead of the old single file. Other players' shots play its near, mid and far layers, each fading with distance. Your own shots play the version the shooter hears. The first start after updating extracts the sounds once more.
 - The Sidekick, Plasma Pistol and Ravager fire with the game's own shot too, near, mid and far layers for other players and the shooter's version for yours. Each uses its normal fire mode's shot: the Plasma Pistol's and Ravager's charged shots still play the normal one. The automatic rifles (MA40, MA5K, Commando), the Needler, the Sentinel Beam and the melee weapons keep their current sounds.
 - Map surfaces stay sharp at grazing angles (8x anisotropic texture filtering), and glossy highlights sparkle less as the camera moves: where a surface's relief turns faster than a pixel, its highlight widens a little instead of flickering between pixels.
+- The replay is now decoded by the published film decoder (v1.6.1) instead of a copy kept in the project. A match stored by an earlier build is rebuilt once, the first time you open it (the Optimizing assets banner shows it), from the film already on disk; nothing is downloaded again. `recode-all` rebuilds them all in one go.
 
 ## 0.1.2-test.2
 

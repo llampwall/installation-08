@@ -20,6 +20,7 @@
             docs\KNOWN-ISSUES.md
             docs\CHANGELOG.md
             <third-party license texts from third_party\>
+            third_party\film-decoder\LICENSE, NOTICE.md   (from the published module)
         dist\installation-08-<version>-windows-amd64.zip
         dist\SHA256SUMS.txt          (one SHA-256 per release file; also lists the installer with -Installer)
 
@@ -160,6 +161,20 @@ Get-ChildItem -LiteralPath $tp -Recurse -File |
         New-Item -ItemType Directory -Force -Path (Split-Path $dest) | Out-Null
         Copy-Item -LiteralPath $_.FullName -Destination $dest
     }
+# The film decoder is no longer vendored under third_party\, but the binary still embeds it
+# (AGPL-3.0): its license and notice come from the published module the build linked, and land
+# where the vendored copy's did.
+$decoderDir = (& go list -m -f '{{.Dir}}' github.com/JGtm/halo-infinite-film-decoder | Out-String).Trim()
+if ($LASTEXITCODE -ne 0 -or -not $decoderDir -or -not (Test-Path -LiteralPath $decoderDir)) {
+    throw "cannot locate the film decoder module (go list -m); its license cannot be packaged"
+}
+$decoderDest = Join-Path (Join-Path $pkgDir 'third_party') 'film-decoder'
+New-Item -ItemType Directory -Force -Path $decoderDest | Out-Null
+$decoderLicense = Join-Path $decoderDir 'LICENSE'
+if (-not (Test-Path -LiteralPath $decoderLicense)) { throw "the film decoder module carries no LICENSE ($decoderDir)" }
+Copy-Item -LiteralPath $decoderLicense -Destination $decoderDest
+$decoderNotice = Join-Path $decoderDir 'NOTICE.md'
+if (Test-Path -LiteralPath $decoderNotice) { Copy-Item -LiteralPath $decoderNotice -Destination $decoderDest }
 $zip = Join-Path $outDir "$name.zip"
 if (Test-Path $zip) { Remove-Item -LiteralPath $zip }
 Compress-Archive -Path $pkgDir -DestinationPath $zip

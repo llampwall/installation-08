@@ -66,11 +66,11 @@ func TestDecodeRealFilm(t *testing.T) {
 	if len(doc.DrawnWeapons) == 0 {
 		t.Errorf("drawn-weapon changes empty: %s", reportSummary(report))
 	}
-	if len(doc.Damages) == 0 {
-		t.Errorf("damages empty: %s", reportSummary(report))
+	if len(doc.Damage) == 0 {
+		t.Errorf("damage empty: %s", reportSummary(report))
 	}
-	if len(doc.Actions) == 0 {
-		t.Errorf("gestures empty: %s", reportSummary(report))
+	if len(doc.Gestures) == 0 || len(doc.Reloads) == 0 {
+		t.Errorf("gestures (%d) or reloads (%d) empty: %s", len(doc.Gestures), len(doc.Reloads), reportSummary(report))
 	}
 	if len(doc.AmmoReads) == 0 {
 		t.Errorf("ammo reads empty: %s", reportSummary(report))

@@ -26,6 +26,7 @@ import (
 	"github.com/JGtm/halo-infinite-files-reader/mapvar"
 	"github.com/JGtm/halo-infinite-film-decoder/decfilm"
 	"github.com/JGtm/halo-infinite-film-decoder/replay"
+	"github.com/llampwall/infinite-theater-3d/internal/build"
 	"github.com/llampwall/infinite-theater-3d/internal/store"
 )
 
@@ -237,8 +238,8 @@ func enrichReplayDocument(ctx context.Context, root *store.Root, id string, cat 
 		doc.MapWeaponPads.Pads = append(doc.MapWeaponPads.Pads, placed...)
 	}
 	doc.WeaponTiers = weaponTiersFor(keys.pairName)
-	enrichWeaponLabels(ctx, cat, doc)
-	checkWeaponTierJoin(ctx, id, cat, doc)
+	enrichWeaponLabels(ctx, cat, &doc.ReplayDocument)
+	checkWeaponTierJoin(ctx, id, cat, &doc.ReplayDocument)
 
 	return encodeReplayDocument(doc)
 }
@@ -270,13 +271,14 @@ func deriveObjectivesFromVariant(variant *mapvar.Variant, mode string) (*replay.
 	return objectives, err
 }
 
-// decodeReplayDocument reads the stored gzip document into its struct form.
-func decodeReplayDocument(raw []byte) (*replay.ReplayDocument, error) {
+// decodeReplayDocument reads the stored gzip document into its struct form: the decoder's
+// document and the root keys the application owns (build.Document).
+func decodeReplayDocument(raw []byte) (*build.Document, error) {
 	doc, err := gunzipBytes(raw)
 	if err != nil {
 		return nil, err
 	}
-	var out replay.ReplayDocument
+	var out build.Document
 	if err = json.Unmarshal(doc, &out); err != nil {
 		return nil, fmt.Errorf("invalid replay document: %w", err)
 	}
@@ -284,7 +286,7 @@ func decodeReplayDocument(raw []byte) (*replay.ReplayDocument, error) {
 }
 
 // encodeReplayDocument writes the document back to the stored form (gzip JSON).
-func encodeReplayDocument(doc *replay.ReplayDocument) ([]byte, error) {
+func encodeReplayDocument(doc *build.Document) ([]byte, error) {
 	out, err := json.Marshal(doc)
 	if err != nil {
 		return nil, err

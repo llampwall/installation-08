@@ -12,6 +12,7 @@
  * has the RIGHT to read (no nullable array), `replayNormalize.ts` says how it is obtained.
  * The two are meant to be read together; the full doctrine is at the top of `replayNormalize.ts`.
  */
+import type { ReplayActionReady } from '@/lib/replay/filmActions'
 import type { ReplayContractIssue } from '@/lib/replay/replayDocumentSchema'
 import type { ReplayFullRateFlightReady, ReplayFullRateReady } from '@/lib/replay/replayFullRate'
 import { type ReplayScoreTimelineReady } from '@/lib/replay/scoreTimeline'
@@ -67,6 +68,12 @@ export type ReplayTrackReady = Omit<Filled<ReplayTrack, 'points'>, 'points' | 'f
   /** The life at the film's native rate, RE-READ (schema 109, `replayFullRate.ts`). Absent: older artifact. */
   fullRate?: ReplayFullRateReady
 }
+/**
+ * A damage row as rendering reads it: the victim's `slot` is always there (the decoder omits a
+ * slot only for a unit with no track, and such a row is not published), the rest is optional.
+ */
+export type ReplayDamageReady = Omit<NonNullable<ReplayDocument['damage']>[number], 'slot' | 'effect' | 'shield' | 'body'> &
+  Partial<Pick<NonNullable<ReplayDocument['damage']>[number], 'effect' | 'shield' | 'body'>> & { slot: number }
 /** The coverage whose list of triggered fallbacks (schema 58) is filled in. */
 export type ReplayCoverageReady = Filled<NonNullable<ReplayDocument['coverage']>, 'fallbacks'>
 type ReplayLoadoutReady = Filled<ReplayLoadout, 'w' | 'k'>
@@ -257,9 +264,7 @@ export type ReplayDocumentReady = Omit<
   | 'inventory'
   | 'knockbacks'
   | 'drawnWeapons'
-  | 'damages'
   | 'killCauses'
-  | 'actions'
   | 'carriedEquipment'
   | 'riftPoses'
   | 'loadouts'
@@ -475,13 +480,19 @@ export type ReplayDocumentReady = Omit<
    * Empty = artifact predating schema 107, or nothing read — `coverage.playerActions` tells them apart.
    */
   drawnWeapons: NonNullable<ReplayDocument['drawnWeapons']>
-  damages: NonNullable<ReplayDocument['damages']>
+  /**
+   * DAMAGE: the decoder's `damage[]` rows, read here as `damages`. `slot` is the victim's life and
+   * `by` the author's (absent when the message names none), both track slots; the other fields are
+   * optional here (a test document describes only what it observes).
+   */
+  damages: ReplayDamageReady[]
   killCauses: NonNullable<ReplayDocument['killCauses']>
   /**
-   * PLAYER GESTURES (schema 108): reload, throw start, melee hit.
-   * Empty = artifact predating schema 108, or nothing read — coverage.playerActions tells them apart.
+   * PLAYER GESTURES: reload, throw start, melee hit, by life (`filmActionsOf`: the decoder's
+   * `gestures[]` and `reloads[]` name their author by film player index).
+   * Empty = nothing read — `coverage.gestures` and `coverage.reloads` tell them apart.
    */
-  actions: NonNullable<ReplayDocument['actions']>
+  actions: ReplayActionReady[]
   /**
    * CARRIED EQUIPMENT (schema 95): per carried object (carrier, rank, pickup, end), the energy read and the
    * uses remaining (game rule, once the family's cost is established), activations, and the

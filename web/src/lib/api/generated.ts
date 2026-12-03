@@ -4774,6 +4774,25 @@ export interface components {
             /** Format: int64 */
             w: number;
         };
+        AmmoReadCoverage: {
+            /** Format: int64 */
+            afterEnd?: number;
+            /** Format: int64 */
+            beforeOrigin?: number;
+            deltaRefused?: boolean;
+            /** Format: int64 */
+            empty?: number;
+            /** Format: int64 */
+            fromDelta: number;
+            /** Format: int64 */
+            fromKeyframe: number;
+            /** Format: int64 */
+            noTrack?: number;
+            /** Format: int64 */
+            read: number;
+            /** Format: int64 */
+            unchanged?: number;
+        };
         AmmoSlot: {
             /** Format: float */
             gauge?: number;
@@ -4781,6 +4800,30 @@ export interface components {
             mag?: number;
             /** Format: int32 */
             res?: number;
+        };
+        Announcement: {
+            mask: string;
+            sound?: string;
+            /** Format: int64 */
+            t: number;
+        };
+        AnnouncementCoverage: {
+            /** Format: int64 */
+            afterEnd: number;
+            /** Format: int64 */
+            beforeOrigin: number;
+            /** Format: int64 */
+            closedFrames: number;
+            /** Format: int64 */
+            frames: number;
+            /** Format: int64 */
+            merged: number;
+            /** Format: int64 */
+            published: number;
+            /** Format: int64 */
+            read: number;
+            /** Format: int64 */
+            stoppedFrames: number;
         };
         ApiError: {
             /**
@@ -4805,12 +4848,39 @@ export interface components {
             /** @description Application version (the server's). */
             version: string;
         };
+        Appearance: {
+            pairs?: number[][] | null;
+            rest?: number[] | null;
+            /** Format: int64 */
+            size: number;
+        };
         AppearanceComponentDiagnosis: {
             component: string;
             detail: string;
             served_from: string;
             served_value: string;
             verdict: string;
+        };
+        AppearanceCoverage: {
+            /** Format: int64 */
+            changed: number;
+            /** Format: int64 */
+            distinct: number;
+            /** Format: int64 */
+            noXUID: number;
+            /** Format: int64 */
+            packets: number;
+            /** Format: int64 */
+            pairs: number;
+            /** Format: int64 */
+            raw: number;
+            /** Format: int64 */
+            refused: number;
+            unknownBuild: boolean;
+            /** Format: int64 */
+            unloaded: number;
+            /** Format: int64 */
+            unmatched: number;
         };
         AppearanceDiagnosisResponse: {
             components: components["schemas"]["AppearanceComponentDiagnosis"][] | null;
@@ -4904,6 +4974,22 @@ export interface components {
             /** Format: int64 */
             subtasks_total?: number;
             warnings?: string[] | null;
+        };
+        Attachment: {
+            attacker?: string;
+            born?: boolean;
+            /** Format: int32 */
+            by?: number;
+            /** Format: int32 */
+            node: number;
+            /** Format: int32 */
+            parentSlot: number;
+            pose: number[];
+            /** Format: int64 */
+            t: number;
+            tag?: string;
+            target?: string;
+            victim?: string;
         };
         AvailableFilterOptions: {
             experience_types: components["schemas"]["LabelValue"][] | null;
@@ -5989,6 +6075,43 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        Chatter: {
+            /** Format: int64 */
+            line?: number;
+            name?: string;
+            player?: string;
+            /** Format: int64 */
+            priority: number;
+            sound?: string;
+            /** Format: int64 */
+            t: number;
+        };
+        ChatterCoverage: {
+            /** Format: int64 */
+            afterEnd: number;
+            /** Format: int64 */
+            beforeOrigin: number;
+            /** Format: int64 */
+            bots: number;
+            /** Format: int64 */
+            bySpeaker: number;
+            /** Format: int64 */
+            closedFrames: number;
+            /** Format: int64 */
+            frames: number;
+            /** Format: int64 */
+            named: number;
+            /** Format: int64 */
+            published: number;
+            /** Format: int64 */
+            read: number;
+            /** Format: int64 */
+            stoppedFrames: number;
+            /** Format: int64 */
+            unnamed: number;
+            /** Format: int64 */
+            withoutPlayer: number;
+        };
         CitationCategoryGroup: {
             category: string;
             /** Format: int64 */
@@ -6020,6 +6143,50 @@ export interface components {
             citations_by_category: components["schemas"]["CitationCategoryGroup"][] | null;
             /** Format: int64 */
             total_count: number;
+        };
+        ClockSample: {
+            /** Format: double */
+            left: number;
+            /** Format: double */
+            limit: number;
+            /** Format: int64 */
+            state: number;
+            /** Format: int64 */
+            t: number;
+        };
+        ClocksCoverage: {
+            /** Format: int64 */
+            clockImpossible: number;
+            /** Format: int64 */
+            clockPublished: number;
+            /** Format: int64 */
+            clockReads: number;
+            /** Format: int64 */
+            clockUnmeasuredState: number;
+            /** Format: int64 */
+            countdownImpossible: number;
+            /** Format: int64 */
+            countdownIsolated: number;
+            /** Format: int64 */
+            countdownNoPlayer: number;
+            /** Format: int64 */
+            countdownReads: number;
+            /** Format: int64 */
+            countdowns: number;
+            /** Format: int64 */
+            endDeduced: number;
+            /** Format: int64 */
+            frames: number;
+            /** Format: int64 */
+            framesUnread: number;
+            /** Format: int64 */
+            startDeduced: number;
+            /** Format: int64 */
+            withheldOutsidePresence: number;
+            /** Format: int64 */
+            withheldReusedIndex: number;
+            /** Format: int64 */
+            withheldUnknownIndex: number;
         };
         CombatProfileBlock: {
             /** Format: double */
@@ -6266,6 +6433,28 @@ export interface components {
             /** Format: int64 */
             withAction: number;
         };
+        ControlKindCoverage: {
+            /** Format: int64 */
+            afterHole: number;
+            /** Format: int64 */
+            gated: number;
+            /** Format: int64 */
+            holds: number;
+            /** Format: int64 */
+            inVehicle: number;
+            /** Format: int64 */
+            innerHoles: number;
+            /** Format: int64 */
+            intervals: number;
+            /** Format: int64 */
+            noPlayer: number;
+            /** Format: int64 */
+            noTrack: number;
+            /** Format: int64 */
+            published: number;
+            /** Format: int64 */
+            withHole: number;
+        };
         ControlPlaceCoverage: {
             /** Format: int64 */
             bindings: number;
@@ -6274,68 +6463,26 @@ export interface components {
             /** Format: int64 */
             burstsBySeat: number;
             /** Format: int64 */
-            multiPlace: number;
+            burstsUnheld: number;
             /** Format: int64 */
-            overlaps: number;
+            contested: number;
+            /** Format: int64 */
+            handovers: number;
+            /** Format: int64 */
+            multiPlace: number;
             /** Format: int64 */
             players: number;
             read: boolean;
             /** Format: int64 */
+            returns: number;
+            /** Format: int64 */
             shotsByPlace: number;
             /** Format: int64 */
             shotsBySeat: number;
-        };
-        ControlStanceCoverage: {
             /** Format: int64 */
-            changes: number;
+            shotsUnheld: number;
             /** Format: int64 */
-            crouches: number;
-            /** Format: int64 */
-            crouchesAfterSlide: number;
-            /** Format: int64 */
-            entries: number;
-            /** Format: int64 */
-            inVehicle: number;
-            /** Format: int64 */
-            indexes: number;
-            /** Format: int64 */
-            jumpPulses: number;
-            /** Format: int64 */
-            jumps: number;
-            /** Format: int64 */
-            jumpsDerivedContradicted: number;
-            /** Format: int64 */
-            jumpsDerivedKept: number;
-            /** Format: int64 */
-            jumpsDerivedReplaced: number;
-            /** Format: int64 */
-            noLife: number;
-            /** Format: int64 */
-            noPlayer: number;
-            /** Format: int64 */
-            noPosition: number;
-            /** Format: int64 */
-            presses: number;
-            read: boolean;
-            /** Format: int64 */
-            readByComponent: number;
-            /** Format: int64 */
-            silenceMs: number;
-            /** Format: int64 */
-            silences: number;
-            slideEnds?: {
-                [key: string]: number;
-            };
-            /** Format: int64 */
-            slides: number;
-            /** Format: int64 */
-            slidesAfterFall: number;
-            /** Format: int64 */
-            slowStarts: number;
-            /** Format: int64 */
-            stickNoLife: number;
-            /** Format: int64 */
-            stickSamples: number;
+            unitContradicted: number;
         };
         ConvergenceTotalsSinceBoot: {
             /** Format: int64 */
@@ -6416,39 +6563,49 @@ export interface components {
             abilities?: components["schemas"]["AbilityCoverage"];
             abilityCharges?: components["schemas"]["AbilityChargeCoverage"];
             abilityImpulses?: components["schemas"]["AbilityImpulseCoverage"];
-            ammoReads?: components["schemas"]["GrenadeReadCoverage"];
+            ammoReads?: components["schemas"]["AmmoReadCoverage"];
+            announcements?: components["schemas"]["AnnouncementCoverage"];
+            appearance?: components["schemas"]["AppearanceCoverage"];
             birthLoadouts?: components["schemas"]["BirthLoadoutCoverage"];
             bombArmings?: components["schemas"]["BombArmingsCoverage"];
             bombCarries?: components["schemas"]["BombCarriesCoverage"];
             bridge: components["schemas"]["BridgeHealth"];
             carriedEquipment?: components["schemas"]["CarriedEquipmentCoverage"];
+            chatter?: components["schemas"]["ChatterCoverage"];
+            clocks?: components["schemas"]["ClocksCoverage"];
             continuousFire?: components["schemas"]["ContinuousFireCoverage"];
             controlPlaces?: components["schemas"]["ControlPlaceCoverage"];
             deathsPaths?: components["schemas"]["DeathsPathsCoverage"];
             decoder?: components["schemas"]["DecoderCoverage"];
+            drawnWeapons?: components["schemas"]["DrawnWeaponCoverage"];
+            eliminations?: components["schemas"]["EliminationCoverage"];
             equipment?: components["schemas"]["EquipmentCoverage"];
             equipmentChanges?: components["schemas"]["EquipmentChangeCoverage"];
             fallbacks?: components["schemas"]["FallbackHit"][] | null;
             /** Format: int64 */
             filmMajorVersion?: number;
             flagCarries?: components["schemas"]["FlagCarriesCoverage"];
+            gestures?: components["schemas"]["GestureCoverage"];
             grapple?: components["schemas"]["GrappleCoverage"];
             grenadeReads?: components["schemas"]["GrenadeReadCoverage"];
             grenades: components["schemas"]["LayerCoverage"];
             groundWeaponItems?: components["schemas"]["GroundWeaponItemsCoverage"];
             groundWeapons?: components["schemas"]["GroundWeaponCoverage"];
+            hits?: components["schemas"]["HitCoverage"];
             inventory?: components["schemas"]["InventoryCoverage"];
             keyframes?: components["schemas"]["KeyframeCoverage"];
             knockbacks?: components["schemas"]["KnockbackCoverage"];
+            medals?: components["schemas"]["MedalCoverage"];
             objectiveObjects?: components["schemas"]["ObjectiveObjectsCoverage"];
             objectives: components["schemas"]["LayerCoverage"];
             originResolved: boolean;
             padDating?: components["schemas"]["PadDatingStats"];
             pickups?: components["schemas"]["PickupCoverage"];
             placements?: components["schemas"]["EquipmentPlacementCoverage"];
-            playerActions?: components["schemas"]["PlayerActionsCoverage"];
             projectiles?: components["schemas"]["ProjectileCoverage"];
+            reloads?: components["schemas"]["ReloadCoverage"];
             score?: components["schemas"]["ScoreCoverage"];
+            scoreActions?: components["schemas"]["ScoreActionCoverage"];
             seats?: components["schemas"]["SeatCoverage"];
             shots: components["schemas"]["LayerCoverage"];
             skullCarries?: components["schemas"]["SkullCarriesCoverage"];
@@ -6462,6 +6619,7 @@ export interface components {
                 [key: string]: string;
             };
             vipCrown?: components["schemas"]["VipCrownCoverage"];
+            vitals?: components["schemas"]["VitalCoverage"];
             weaponChanges?: components["schemas"]["WeaponChangeCoverage"];
             zones?: components["schemas"]["ZonesCoverage"];
         };
@@ -6565,14 +6723,21 @@ export interface components {
             watchdog_fired: number;
         };
         Damage: {
+            attacker?: string;
+            /** Format: double */
+            body: number;
             /** Format: int32 */
             by?: number;
+            effect: string;
+            measured?: boolean;
+            /** Format: double */
+            shield: number;
             /** Format: int32 */
-            slot: number;
-            /** Format: int32 */
-            src?: number;
+            slot?: number;
             /** Format: int64 */
             t: number;
+            victim?: string;
+            w?: string;
         };
         DataBackupAttempt: {
             /**
@@ -6723,6 +6888,23 @@ export interface components {
             /** Format: int64 */
             t: number;
         };
+        DrawnWeaponCoverage: {
+            /** Format: int64 */
+            afterEnd?: number;
+            /** Format: int64 */
+            beforeOrigin?: number;
+            componentAbsent?: boolean;
+            /** Format: int64 */
+            duplicates?: number;
+            /** Format: int64 */
+            noTrack?: number;
+            /** Format: int64 */
+            published: number;
+            /** Format: int64 */
+            read: number;
+            /** Format: int64 */
+            slotUnbound?: number;
+        };
         EchelleTactique: {
             /** Format: double */
             borne: number;
@@ -6733,6 +6915,52 @@ export interface components {
             /** Format: double */
             p95: number;
             symetrique: boolean;
+        };
+        Elimination: {
+            headshot?: boolean;
+            perfect?: boolean;
+            /** Format: int64 */
+            place?: number;
+            /** Format: int64 */
+            t: number;
+            victim?: string;
+            /** Format: int64 */
+            victimPlace?: number;
+            xuid?: string;
+        };
+        EliminationCoverage: {
+            /** Format: int64 */
+            botEliminations?: number;
+            /** Format: int64 */
+            eliminations: number;
+            /** Format: int64 */
+            headAmbiguous: number;
+            /** Format: int64 */
+            headGuarded: number;
+            /** Format: int64 */
+            headNo: number;
+            /** Format: int64 */
+            headNoCounter: number;
+            /** Format: int64 */
+            headOrphanRises: number;
+            /** Format: int64 */
+            headUnknown: number;
+            /** Format: int64 */
+            headYes: number;
+            /** Format: int64 */
+            perfectAmbiguous: number;
+            /** Format: int64 */
+            perfectOrphans: number;
+            /** Format: int64 */
+            perfectUnknown: number;
+            /** Format: int64 */
+            perfectYes: number;
+            /** Format: int64 */
+            victimAmbiguous?: number;
+            /** Format: int64 */
+            victimPlaces?: number;
+            /** Format: int64 */
+            withVictim: number;
         };
         EmpriseEquipment: {
             families: components["schemas"]["EmpriseEquipmentFamily"][] | null;
@@ -7713,11 +7941,27 @@ export interface components {
             gaugePoints: number;
             /** Format: int64 */
             gaugeReads: number;
+            /** Format: int64 */
+            gaugeReadsAmbiguous: number;
+            /** Format: int64 */
+            gaugeReadsOffDrops: number;
+            /** Format: int64 */
+            gaugeReadsUnpublished: number;
             gaugeScanned: boolean;
             /** Format: int64 */
             gaugeSlots: number;
             /** Format: int64 */
+            gaugeSlotsFewReads: number;
+            /** Format: int64 */
+            gaugeSlotsOffDrops: number;
+            /** Format: int64 */
+            gaugeSlotsTeamTaken: number;
+            /** Format: int64 */
             gaugeSpans: number;
+            /** Format: int64 */
+            gaugeWalkReads: number;
+            /** Format: int64 */
+            gaugeWalkSpans: number;
             /** Format: int64 */
             homeByObject: number;
             /** Format: int64 */
@@ -7748,6 +7992,8 @@ export interface components {
             /** Format: int64 */
             ownFlagRefused: number;
             /** Format: int64 */
+            seatsBeyondBand: number;
+            /** Format: int64 */
             spawns: number;
             /** Format: int64 */
             spawnsFromFilm?: number;
@@ -7769,7 +8015,7 @@ export interface components {
             /** Format: float */
             radiusM: number;
             /** Format: float */
-            resetSeconds: number;
+            resetSeconds?: number;
             /** Format: float */
             soloSeconds: number;
         };
@@ -7827,14 +8073,28 @@ export interface components {
             gamertag: string;
             history: components["schemas"]["XPHistoryPoint"][] | null;
         };
+        FrozenRound: {
+            /** Format: int64 */
+            round: number;
+            values: {
+                [key: string]: number;
+            };
+        };
+        FrozenRoundsCoverage: {
+            /** Format: int64 */
+            discarded?: number;
+            /** Format: int64 */
+            expected: number;
+            /** Format: int64 */
+            playersWithout: number;
+            /** Format: int64 */
+            read: number;
+        };
         FullRateTrack: {
             aimT?: number[] | null;
             gaps?: number[] | null;
             h?: number[] | null;
             p?: number[] | null;
-            stickT?: number[] | null;
-            sx?: number[] | null;
-            sy?: number[] | null;
             t: number[] | null;
             x: number[] | null;
             y: number[] | null;
@@ -7890,6 +8150,37 @@ export interface components {
             t: number;
             /** Format: float */
             v: number;
+        };
+        Gesture: {
+            kind: string;
+            /** Format: int64 */
+            ms: number;
+            /** Format: int64 */
+            place: number;
+            /** Format: int64 */
+            t: number;
+        };
+        GestureCoverage: {
+            /** Format: int64 */
+            afterEnd: number;
+            /** Format: int64 */
+            beforeOrigin: number;
+            /** Format: int64 */
+            closedFrames: number;
+            /** Format: int64 */
+            copies: number;
+            /** Format: int64 */
+            frames: number;
+            /** Format: int64 */
+            gated: number;
+            /** Format: int64 */
+            published: number;
+            /** Format: int64 */
+            read: number;
+            /** Format: int64 */
+            stoppedFrames: number;
+            /** Format: int64 */
+            withoutPlayer: number;
         };
         GrappleCoverage: {
             /** Format: int64 */
@@ -7991,6 +8282,8 @@ export interface components {
             /** Format: int64 */
             atRest: number;
             /** Format: int64 */
+            candidates: number;
+            /** Format: int64 */
             clusters: number;
             /** Format: int64 */
             cycles: number;
@@ -8014,6 +8307,8 @@ export interface components {
             plusieursLieux: number;
             /** Format: int64 */
             powerupAccepted: number;
+            /** Format: int64 */
+            powerupCandidates: number;
             /** Format: int64 */
             powerupKept: number;
             /** Format: int64 */
@@ -8121,6 +8416,65 @@ export interface components {
             /** Format: int64 */
             count: number;
             value: string;
+        };
+        Hit: {
+            effect: string;
+            shooter: string;
+            /** Format: int64 */
+            t: number;
+            victim: string;
+            w?: string;
+        };
+        HitCoverage: {
+            /** Format: int64 */
+            afterEnd: number;
+            /** Format: int64 */
+            beforeOrigin: number;
+            /** Format: int64 */
+            damages: number;
+            /** Format: int64 */
+            damagesMeasured: number;
+            /** Format: int64 */
+            damagesOffUnit: number;
+            /** Format: int64 */
+            damagesZero: number;
+            /** Format: int64 */
+            damagesZeroOffUnit: number;
+            /** Format: int64 */
+            damagesZeroOutOfAxis: number;
+            estimated: boolean;
+            /** Format: int64 */
+            frames: number;
+            /** Format: int64 */
+            hits: number;
+            /** Format: double */
+            maxDuplicates: number;
+            /** Format: double */
+            maxStoppedShare: number;
+            /** Format: int64 */
+            messages: number;
+            /** Format: double */
+            minCoverage: number;
+            /** Format: int64 */
+            noShooter: number;
+            /** Format: int64 */
+            noVictim: number;
+            /** Format: int64 */
+            players: number;
+            /** Format: int64 */
+            published: number;
+            /** Format: int64 */
+            selfDamages: number;
+            /** Format: int64 */
+            selfHits: number;
+            /** Format: int64 */
+            stoppedFrames: number;
+            /** Format: int64 */
+            sufficient: number;
+            /** Format: int64 */
+            vitalsUnread: number;
+            /** Format: int64 */
+            weaponMessages: number;
         };
         HomeCareerRankSummary: {
             adornment_image_url?: string;
@@ -8423,14 +8777,6 @@ export interface components {
             /** Format: int64 */
             slides: number;
         };
-        KillCause: {
-            category?: string;
-            class: string;
-            /** Format: int64 */
-            feedMs: number;
-            killer: string;
-            victim?: string;
-        };
         Knockback: {
             /** Format: int32 */
             by?: number;
@@ -8711,6 +9057,22 @@ export interface components {
             /** Format: double */
             target_val: number;
         };
+        LifeEndCoverage: {
+            /** Format: int64 */
+            deleted: number;
+            /** Format: int64 */
+            deletionsUnproven: number;
+            /** Format: int64 */
+            filmEnd: number;
+            /** Format: int64 */
+            open: number;
+            /** Format: int64 */
+            released: number;
+            /** Format: int64 */
+            retaken: number;
+            /** Format: int64 */
+            unread: number;
+        };
         Link: {
             /** Format: int64 */
             from: number;
@@ -8894,11 +9256,11 @@ export interface components {
         };
         MapWeaponPadDTO: {
             family: string;
-            forward?: number[] | null;
-            scale?: number[] | null;
-            up?: number[] | null;
+            forward?: number[];
             /** Format: int64 */
             pad: number;
+            scale?: number[];
+            up?: number[];
             /** Format: float */
             x: number;
             /** Format: float */
@@ -9550,6 +9912,17 @@ export interface components {
             xuid: string;
         };
         /** @description Per-player objective stats (CTF/Zones/Oddball/Stockpile/Extraction/VIP/Assault) -- blocks are mutually exclusive by mode, only the fields for the played mode are populated. */
+        MatchRules: {
+            /** Format: int64 */
+            betrayalPenaltyS?: number;
+            /** Format: double */
+            flagReturnS?: number;
+            friendlyFire?: boolean;
+            /** Format: int64 */
+            minRespawnS?: number;
+            /** Format: int64 */
+            suicidePenaltyS?: number;
+        };
         MatchScoreboardObjective: {
             /** Format: int64 */
             bomb_arms?: number;
@@ -9884,6 +10257,16 @@ export interface components {
             summary_tab: components["schemas"]["MatchSummaryTab"];
             team_tab: components["schemas"]["MatchTeamTab"];
         };
+        Medal: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            ms: number;
+            name?: string;
+            /** Format: int64 */
+            t: number;
+            xuid: string;
+        };
         MedalCategoryGroup: {
             category: string;
             /** Format: int64 */
@@ -9894,6 +10277,25 @@ export interface components {
             total: number;
             /** Format: int64 */
             total_count: number;
+        };
+        MedalCoverage: {
+            /** Format: int64 */
+            afterEnd: number;
+            /** Format: int64 */
+            beforeOrigin: number;
+            /** Format: int64 */
+            decoded: number;
+            /** Format: int64 */
+            noOrigin: number;
+            /** Format: int64 */
+            published: number;
+            /** Format: int64 */
+            unknownName: number;
+        };
+        MedalDescription: {
+            i18n_text?: {
+                [key: string]: string;
+            };
         };
         MedalDigestEntry: {
             all_medals: components["schemas"]["MedalDigestItem"][] | null;
@@ -9932,6 +10334,26 @@ export interface components {
             sprite_width?: number;
             /** Format: int64 */
             total_count: number;
+        };
+        MedalLabel: {
+            description?: components["schemas"]["MedalDescription"];
+            difficulty?: string;
+            i18n_text?: {
+                [key: string]: string;
+            };
+            img?: string;
+            sprite?: components["schemas"]["MedalSprite"];
+        };
+        MedalSprite: {
+            /** Format: int64 */
+            height: number;
+            /** Format: int64 */
+            left: number;
+            sheet: string;
+            /** Format: int64 */
+            top: number;
+            /** Format: int64 */
+            width: number;
         };
         MedalSummaryItem: {
             category: string;
@@ -10745,49 +11167,6 @@ export interface components {
             weekly_choices: components["schemas"]["Template"][] | null;
             weekly_forced?: components["schemas"]["Challenge"];
         };
-        PlayerAction: {
-            kind: string;
-            /** Format: int64 */
-            ms: number;
-            /** Format: int32 */
-            slot: number;
-            /** Format: int64 */
-            t: number;
-        };
-        PlayerActionsCoverage: {
-            /** Format: int64 */
-            actionsBeforeOrigin: number;
-            /** Format: int64 */
-            actionsNoTrack: number;
-            /** Format: int64 */
-            actionsPublished: number;
-            /** Format: int64 */
-            actionsRead: number;
-            /** Format: int64 */
-            damagesBeforeOrigin: number;
-            /** Format: int64 */
-            damagesNoTrack: number;
-            /** Format: int64 */
-            damagesPublished: number;
-            /** Format: int64 */
-            damagesRead: number;
-            /** Format: int64 */
-            damagesWithoutAuthor: number;
-            /** Format: int64 */
-            drawnBeforeOrigin: number;
-            /** Format: int64 */
-            drawnDuplicates?: number;
-            /** Format: int64 */
-            drawnNoTrack: number;
-            /** Format: int64 */
-            drawnPublished: number;
-            /** Format: int64 */
-            drawnRead: number;
-            /** Format: int64 */
-            drawnSlotUnbound?: number;
-            /** Format: int64 */
-            killCauses: number;
-        };
         PlayerConvergenceReport: {
             check_error?: string;
             gamertag: string;
@@ -10970,8 +11349,12 @@ export interface components {
         PlayerScore: {
             assists: components["schemas"]["ScoreSeries"];
             deaths: components["schemas"]["ScoreSeries"];
+            frozenRounds?: components["schemas"]["FrozenRound"][] | null;
             kills: components["schemas"]["ScoreSeries"];
             score: components["schemas"]["ScoreSeries"];
+            stats?: {
+                [key: string]: components["schemas"]["ScoreSeries"];
+            };
             xuid: string;
         };
         PlayerScoreCard: {
@@ -11195,7 +11578,48 @@ export interface components {
             /** Height of each point of `p` (schema 126); absent on older artifacts. */
             z?: number[] | null;
         };
+        ProjectileAttachCoverage: {
+            /** Format: int64 */
+            authorNoTrack: number;
+            /** Format: int64 */
+            authorNone: number;
+            /** Format: int64 */
+            authored: number;
+            /** Format: int64 */
+            created: number;
+            /** Format: int64 */
+            desynced: number;
+            /** Format: int64 */
+            listed: number;
+            /** Format: int64 */
+            noTracks?: number;
+            /** Format: int64 */
+            onFlight: number;
+            /** Format: int64 */
+            outOfMatch: number;
+            /** Format: int64 */
+            player: number;
+            /** Format: int64 */
+            read: number;
+            /** Format: int64 */
+            records: number;
+            /** Format: int64 */
+            repeats: number;
+            /** Format: int64 */
+            tagged: number;
+            /** Format: int64 */
+            unreadFrames: number;
+            /** Format: int64 */
+            unresolved: number;
+            /** Format: int64 */
+            vehicle: number;
+            /** Format: int64 */
+            wideLocations: number;
+        };
         ProjectileCoverage: {
+            attach?: components["schemas"]["ProjectileAttachCoverage"];
+            /** Format: int64 */
+            fullRateSamples: number;
             /** Format: int64 */
             published: number;
             /** Format: int64 */
@@ -11449,6 +11873,36 @@ export interface components {
             overview: components["schemas"]["RelationsOverview"];
             relations: components["schemas"]["RelationInsight"][] | null;
         };
+        Reload: {
+            /** Format: int64 */
+            copies?: number;
+            /** Format: int64 */
+            ms: number;
+            /** Format: int64 */
+            place: number;
+            /** Format: int64 */
+            t: number;
+        };
+        ReloadCoverage: {
+            /** Format: int64 */
+            afterEnd: number;
+            /** Format: int64 */
+            beforeOrigin: number;
+            /** Format: int64 */
+            closedFrames: number;
+            /** Format: int64 */
+            copies: number;
+            /** Format: int64 */
+            frames: number;
+            /** Format: int64 */
+            published: number;
+            /** Format: int64 */
+            read: number;
+            /** Format: int64 */
+            stoppedFrames: number;
+            /** Format: int64 */
+            withoutPlayer: number;
+        };
         ReplayBuildEnqueueResponse: {
             created: boolean;
             job: components["schemas"]["BuildQueueJob"];
@@ -11460,8 +11914,9 @@ export interface components {
             abilityLabels?: {
                 [key: string]: components["schemas"]["Label"];
             };
-            actions?: components["schemas"]["PlayerAction"][] | null;
             ammoReads?: components["schemas"]["AmmoRead"][] | null;
+            announcements?: components["schemas"]["Announcement"][] | null;
+            attachments?: components["schemas"]["Attachment"][] | null;
             bombArmings?: components["schemas"]["BombArming"][] | null;
             bombCarries?: components["schemas"]["BombCarry"][] | null;
             bombEvents?: components["schemas"]["BombEvent"][] | null;
@@ -11469,11 +11924,13 @@ export interface components {
             bounds: components["schemas"]["Bounds"];
             bursts?: components["schemas"]["FireBurst"][] | null;
             carriedEquipment?: components["schemas"]["CarriedEquipment"][] | null;
+            chatter?: components["schemas"]["Chatter"][] | null;
             coverage?: components["schemas"]["Coverage"];
-            damages?: components["schemas"]["Damage"][] | null;
+            damage?: components["schemas"]["Damage"][] | null;
             drawnWeapons?: components["schemas"]["DrawnWeapon"][] | null;
             /** Format: int64 */
             durationMs?: number;
+            eliminations?: components["schemas"]["Elimination"][] | null;
             equipmentChanges?: components["schemas"]["EquipmentChange"][] | null;
             equipmentEpisodes?: components["schemas"]["EquipmentEpisode"][] | null;
             equipmentPlacements?: components["schemas"]["EquipmentPlacement"][] | null;
@@ -11485,14 +11942,15 @@ export interface components {
             frameIntervalMs?: number;
             geometry?: components["schemas"]["MapObject"][] | null;
             geometryBounds?: components["schemas"]["Bounds"];
+            gestures?: components["schemas"]["Gesture"][] | null;
             grappleLines?: components["schemas"]["GrappleLine"][] | null;
             grenadeLabels?: components["schemas"]["Label"][] | null;
             grenadeReads?: components["schemas"]["GrenadeRead"][] | null;
             grenades?: components["schemas"]["Grenade"][] | null;
             groundWeapons?: components["schemas"]["GroundWeapon"][] | null;
+            hits?: components["schemas"]["Hit"][] | null;
             identity?: components["schemas"]["IdentitySection"];
             inventory?: components["schemas"]["Inventory"][] | null;
-            killCauses?: components["schemas"]["KillCause"][] | null;
             killEffects?: {
                 [key: string]: string;
             };
@@ -11504,19 +11962,30 @@ export interface components {
             mapObjectives?: components["schemas"]["MapObjectives"];
             mapWeaponPads?: components["schemas"]["MapWeaponPads"];
             matchId: string;
+            medalLabels?: {
+                [key: string]: components["schemas"]["MedalLabel"];
+            };
+            medals?: components["schemas"]["Medal"][] | null;
             neutralDeaths?: components["schemas"]["NeutralDeath"][] | null;
             objectiveObjects?: components["schemas"]["ObjectiveObjectLife"][] | null;
             objectives?: components["schemas"]["ObjectiveAction"][] | null;
             /** Format: int64 */
             originMs?: number;
+            padCandidates?: components["schemas"]["WeaponPad"][] | null;
             padPickups?: components["schemas"]["PadPickup"][] | null;
             pickups?: components["schemas"]["Pickup"][] | null;
             projectiles?: components["schemas"]["Projectile"][] | null;
+            reloads?: components["schemas"]["Reload"][] | null;
+            respawnCountdowns?: components["schemas"]["RespawnCountdown"][] | null;
             riftPoses?: components["schemas"]["RiftPose"][] | null;
             roster?: components["schemas"]["RosterEntry"][] | null;
+            roundClock?: components["schemas"]["ClockSample"][] | null;
+            rules?: components["schemas"]["MatchRules"];
             /** Format: int64 */
             schemaVersion: number;
+            scoreActions?: components["schemas"]["ScoreAction"][] | null;
             scoreTimeline?: components["schemas"]["ScoreTimeline"];
+            shotStats?: components["schemas"]["ShotStat"][] | null;
             shots?: components["schemas"]["Shot"][] | null;
             skullCarries?: components["schemas"]["SkullCarry"][] | null;
             stances?: components["schemas"]["Stance"][] | null;
@@ -11537,6 +12006,7 @@ export interface components {
             };
             vehicles?: components["schemas"]["VehicleTrack"][] | null;
             vipCrown?: components["schemas"]["VipPeriod"][] | null;
+            vitals?: components["schemas"]["Vital"][] | null;
             weaponChanges?: components["schemas"]["WeaponChange"][] | null;
             weaponLabels?: {
                 [key: string]: components["schemas"]["WeaponLabel"];
@@ -11589,6 +12059,18 @@ export interface components {
             /** Format: int64 */
             sys_bytes: number;
         };
+        RespawnCountdown: {
+            endRead: boolean;
+            /** Format: int64 */
+            filmIndex: number;
+            /** Format: int64 */
+            from: number;
+            /** Format: int64 */
+            seconds: number;
+            startRead: boolean;
+            /** Format: int64 */
+            to: number;
+        };
         RiftPose: {
             /** Format: int64 */
             a?: number;
@@ -11607,6 +12089,7 @@ export interface components {
             z?: number;
         };
         RosterEntry: {
+            appearance?: components["schemas"]["Appearance"];
             bid?: string;
             bot?: boolean;
             /** Format: int64 */
@@ -11653,18 +12136,94 @@ export interface components {
             pool_size: number;
             since_boot: boolean;
         };
+        ScoreAction: {
+            name: string;
+            /** Format: int64 */
+            place?: number;
+            /** Format: int64 */
+            points: number;
+            /** Format: int64 */
+            t: number;
+            target?: string;
+            /** Format: int64 */
+            targetPlace?: number;
+            xuid?: string;
+        };
+        ScoreActionCoverage: {
+            /** Format: int64 */
+            afterEnd: number;
+            /** Format: int64 */
+            beforeOrigin: number;
+            /** Format: int64 */
+            botRecipient?: number;
+            /** Format: int64 */
+            botTarget?: number;
+            /** Format: int64 */
+            closedFrames: number;
+            complete: boolean;
+            /** Format: int64 */
+            copies: number;
+            /** Format: int64 */
+            frames: number;
+            group?: string;
+            groupMissing: boolean;
+            /** Format: int64 */
+            messages: number;
+            /** Format: int64 */
+            namedWithoutPoints: number;
+            /** Format: int64 */
+            noOrigin: number;
+            /** Format: int64 */
+            noRecipient: number;
+            /** Format: int64 */
+            noTarget: number;
+            /** Format: int64 */
+            notPresent: number;
+            /** Format: int64 */
+            outsideTree: number;
+            /** Format: int64 */
+            published: number;
+            /** Format: int64 */
+            scoreMessages: number;
+            /** Format: int64 */
+            scoreboardBehind: number;
+            /** Format: int64 */
+            scoreboardCompared: number;
+            /** Format: int64 */
+            scoreboardMissing: number;
+            /** Format: int64 */
+            scored: number;
+            /** Format: int64 */
+            stoppedFrames: number;
+            /** Format: int64 */
+            treeShift: number;
+            /** Format: int64 */
+            unconfirmedRank: number;
+            /** Format: int64 */
+            unrelated: number;
+            viewAUnreadable: boolean;
+        };
         ScoreCoverage: {
+            frozenRounds?: components["schemas"]["FrozenRoundsCoverage"];
             modeSupported: boolean;
             oracle: string;
             /** Format: int64 */
             points: number;
             /** Format: int64 */
             rounds: number;
+            roundsAdmittedByReset?: number[] | null;
+            roundsAdmittedByShare?: number[] | null;
             roundsContradicted?: number[] | null;
             /** Format: int64 */
             roundsContradictedRecords?: number;
             roundsDecreed?: boolean;
+            roundsUnplayed?: number[] | null;
             roundsWritten?: number[] | null;
+            statsGuarded?: {
+                [key: string]: number;
+            };
+            /** Format: int64 */
+            statsWithheld?: number;
             teamIdentity: string;
             truncated: boolean;
         };
@@ -11853,6 +12412,8 @@ export interface components {
             presences: string;
             /** Format: int64 */
             presencesCloses: number;
+            /** Format: int64 */
+            presencesListees: number;
             /** Format: int64 */
             presencesParLesVies: number;
             /** Format: int64 */
@@ -12264,7 +12825,29 @@ export interface components {
             /** Format: int64 */
             sameTick: number;
             /** Format: int64 */
+            sansPosition: number;
+            /** Format: int64 */
             track: number;
+        };
+        ShotStat: {
+            /** Format: double */
+            coverage: number;
+            /** Format: double */
+            damageDealt: number;
+            /** Format: double */
+            damageTaken: number;
+            /** Format: double */
+            duplicates: number;
+            /** Format: int64 */
+            hits: number;
+            /** Format: int64 */
+            messages: number;
+            /** Format: int64 */
+            shotEvents: number;
+            /** Format: int64 */
+            shots: number;
+            sufficient: boolean;
+            xuid: string;
         };
         SkillRatingSnapshot: {
             /** Format: double */
@@ -13099,12 +13682,35 @@ export interface components {
             /** Format: int64 */
             t1: number;
         };
+        StanceControlCoverage: {
+            crouchCommand: components["schemas"]["ControlKindCoverage"];
+            /** Format: int64 */
+            entries: number;
+            fullCadence: boolean;
+            /** Format: int64 */
+            holds: number;
+            /** Format: int64 */
+            innerHoles: number;
+            /** Format: int64 */
+            intervals: number;
+            jumpCommand: components["schemas"]["ControlKindCoverage"];
+            /** Format: int64 */
+            noPlayer: number;
+            /** Format: int64 */
+            noTrack: number;
+            /** Format: int64 */
+            published: number;
+            /** Format: int64 */
+            stepUs: number;
+            /** Format: int64 */
+            withHole: number;
+        };
         StanceCoverage: {
             absent?: boolean;
             byKind?: {
                 [key: string]: number;
             };
-            control?: components["schemas"]["ControlStanceCoverage"];
+            control?: components["schemas"]["StanceControlCoverage"];
             /** Format: int64 */
             desyncs: number;
             /** Format: int64 */
@@ -13121,7 +13727,7 @@ export interface components {
             jumpsDerived?: number;
             /** Format: int64 */
             lives: number;
-            mapWidths?: number[] | null;
+            mapWidths?: number[];
             /** Format: int64 */
             reads: number;
             /** Format: int64 */
@@ -13480,15 +14086,17 @@ export interface components {
         };
         T0FilmCoverage: {
             /** Format: int64 */
-            burst: number;
+            burst?: number;
             detected: boolean;
             /** Format: int64 */
             marginMs: number;
             /** Format: int64 */
-            moving: number;
+            moving?: number;
             reason?: string;
+            source: string;
+            startRead: boolean;
             /** Format: int64 */
-            tracks: number;
+            tracks?: number;
         };
         TableStatus: {
             exists: boolean;
@@ -14207,9 +14815,12 @@ export interface components {
             bot?: string;
             /** Format: int64 */
             endFrame?: number;
+            endReason?: string;
             fullRate?: components["schemas"]["FullRateTrack"];
             name?: string;
             points: components["schemas"]["Point"][] | null;
+            /** Format: int64 */
+            releaseFrame?: number;
             /** Format: int32 */
             slot: number;
             /** Format: int64 */
@@ -14219,6 +14830,8 @@ export interface components {
             xuid?: string;
         };
         TrackCoverage: {
+            /** Format: int64 */
+            aimOnlyBeforeOrigin: number;
             /** Format: int64 */
             aimOnlyNoLife: number;
             /** Format: int64 */
@@ -14235,6 +14848,7 @@ export interface components {
             gaps: number;
             /** Format: int64 */
             horsEmprise: number;
+            lifeEnds?: components["schemas"]["LifeEndCoverage"];
             /** Format: int64 */
             minPoints: number;
             /** Format: int64 */
@@ -14498,6 +15112,7 @@ export interface components {
             deathsTailDesync: number;
             /** Format: int64 */
             deathsUnmatched: number;
+            destructions?: components["schemas"]["VehicleDestructionCoverage"];
             /** Format: int64 */
             echantillonsAuTraversDUnSilence: number;
             /** Format: int64 */
@@ -14564,6 +15179,8 @@ export interface components {
             /** Format: int64 */
             turretCarrierBirthMismatch: number;
             /** Format: int64 */
+            turretParentUnknown: number;
+            /** Format: int64 */
             turretRides: number;
             /** Format: int64 */
             turretRidesAlreadyAboard: number;
@@ -14573,6 +15190,8 @@ export interface components {
             turretRidesOutOfWindow: number;
             /** Format: int64 */
             turrets: number;
+            /** Format: int64 */
+            turretsByRead: number;
             /** Format: int64 */
             turretsOnCarrier: number;
             unknownChassis?: {
@@ -14605,6 +15224,40 @@ export interface components {
             x: number;
             /** Format: float */
             y: number;
+        };
+        VehicleDestructionCoverage: {
+            /** Format: int64 */
+            byBot: number;
+            /** Format: int64 */
+            byHuman: number;
+            /** Format: int64 */
+            cause: number;
+            /** Format: int64 */
+            causeAbsent: number;
+            /** Format: int64 */
+            causeUnresolved: number;
+            /** Format: int64 */
+            destroyed: number;
+            /** Format: int64 */
+            killed: number;
+            /** Format: int64 */
+            killedCleanup: number;
+            /** Format: int64 */
+            killedNoIdentity: number;
+            /** Format: int64 */
+            killedOccupants: number;
+            /** Format: int64 */
+            killerAbsent: number;
+            /** Format: int64 */
+            killerAmbiguous: number;
+            /** Format: int64 */
+            killerOutOfRoster: number;
+            /** Format: int64 */
+            occupant: number;
+            /** Format: int64 */
+            pieces: number;
+            /** Format: int64 */
+            published: number;
         };
         VehicleLabel: {
             en?: string;
@@ -14746,6 +15399,49 @@ export interface components {
             /** Format: int64 */
             t1: number;
             xuid: string;
+        };
+        ViseesSeulesCoverage: {
+            /** Format: int64 */
+            aimOnlyBeforeOrigin: number;
+            /** Format: int64 */
+            aimOnlyNoLife: number;
+            /** Format: int64 */
+            fullRateAimOnlySamples: number;
+        };
+        Vital: {
+            dead?: boolean;
+            /** Format: float */
+            hp: number;
+            /** Format: int64 */
+            ms: number;
+            /** Format: float */
+            sh: number;
+            /** Format: int32 */
+            slot: number;
+            /** Format: int64 */
+            t: number;
+        };
+        VitalCoverage: {
+            /** Format: int64 */
+            afterDeath?: number;
+            /** Format: int64 */
+            afterEnd?: number;
+            /** Format: int64 */
+            beforeOrigin?: number;
+            /** Format: int64 */
+            births?: number;
+            /** Format: int64 */
+            deaths?: number;
+            /** Format: int64 */
+            noTrack?: number;
+            /** Format: int64 */
+            published: number;
+            /** Format: int64 */
+            ramp?: number;
+            /** Format: int64 */
+            read: number;
+            /** Format: int64 */
+            unchanged?: number;
         };
         WatcherAuthStartResponse: {
             attempt_id: string;

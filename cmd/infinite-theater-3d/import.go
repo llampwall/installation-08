@@ -141,7 +141,7 @@ func buildStored(root *store.Root, matchID string, f importFlags) error {
 		MapModule:  report.MapModule,
 		Build:      report.Build,
 		DurationMS: report.DurationMS,
-		Players:    rosterOf(doc, optionalPath(root.MatchStatsPath(matchID))),
+		Players:    rosterOf(doc.ReplayDocument, optionalPath(root.MatchStatsPath(matchID))),
 		ImportedAt: time.Now().UTC().Format(time.RFC3339),
 	}); err != nil {
 		return fmt.Errorf("write match summary %s: %w", matchID, err)

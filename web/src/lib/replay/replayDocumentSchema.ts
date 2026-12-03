@@ -10,7 +10,7 @@
  *
  * # WHAT IT VALIDATES — THE ROOT, AND EXACTLY
  *
- * The root is a STRICT object: the contract's 72 keys, no more no less. Three failures come out
+ * The root is a STRICT object: the contract's 86 keys, no more no less. Three failures come out
  * named:
  *
  *  - an absent REQUIRED key (`matchId`, `bounds`, `frameCount`, `schemaVersion`, `titleSlug`,
@@ -93,7 +93,7 @@ const bornes = z.strictObject({
 })
 
 /**
- * replayDocumentSchema — the root's 72 keys, in the generated contract's order.
+ * replayDocumentSchema — the root's 86 keys, in the generated contract's order.
  *
  * THE ORDER IS THE CONTRACT'S, and that is not a matter of vanity: it is what makes the
  * confrontation readable in review when the contract gains a key.
@@ -133,9 +133,26 @@ export const replayDocumentSchema = z.strictObject({
   killEffects: z.record(z.string(), z.string()).optional(),
   knockbacks: calque<Elem<'knockbacks'>>(),
   drawnWeapons: calque<Elem<'drawnWeapons'>>(),
-  damages: calque<Elem<'damages'>>(),
+  damage: calque<Elem<'damage'>>(),
+  // The application's own root key, written next to the decoder's document (`ReplayKillCause`).
   killCauses: calque<Elem<'killCauses'>>(),
-  actions: calque<Elem<'actions'>>(),
+  gestures: calque<Elem<'gestures'>>(),
+  reloads: calque<Elem<'reloads'>>(),
+  // The layers the viewer does not read yet but the decoder publishes (the root is strict, so a
+  // published key the schema does not list would read as a renamed one).
+  announcements: calque<Elem<'announcements'>>(),
+  attachments: calque<Elem<'attachments'>>(),
+  chatter: calque<Elem<'chatter'>>(),
+  eliminations: calque<Elem<'eliminations'>>(),
+  hits: calque<Elem<'hits'>>(),
+  medalLabels: table<Valeur<'medalLabels'>>(),
+  medals: calque<Elem<'medals'>>(),
+  respawnCountdowns: calque<Elem<'respawnCountdowns'>>(),
+  roundClock: calque<Elem<'roundClock'>>(),
+  rules: bloc<NonNullable<ReplayDocument['rules']>>(),
+  scoreActions: calque<Elem<'scoreActions'>>(),
+  shotStats: calque<Elem<'shotStats'>>(),
+  vitals: calque<Elem<'vitals'>>(),
   carriedEquipment: calque<Elem<'carriedEquipment'>>(),
   riftPoses: calque<Elem<'riftPoses'>>(),
   // `layers`: layer name -> revision of the layer that produced it (schema 62). SAME SHAPE as

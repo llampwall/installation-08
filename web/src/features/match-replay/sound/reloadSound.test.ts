@@ -5,9 +5,7 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import type { ReplayDocument } from '@/lib/api/types'
-
-import { testReplayDoc } from '../test/testDoc'
+import { testReplayDoc, type TestReplayDocOverrides } from '../test/testDoc'
 import type { ReloadLibrary } from './reloadManifest'
 import { firstAt, reloadSoundEvents } from './reloadSound'
 
@@ -39,7 +37,7 @@ const LIBRARY: ReloadLibrary = new Map([
 const ms = (frame: number) => (frame * 1000) / FPS
 
 /** A player on slot 1 for ten seconds, BR75 in hand, plasma pistol in the other slot from frame 240 on. */
-function doc(over: Partial<ReplayDocument> = {}, endFrame = 300) {
+function doc(over: TestReplayDocOverrides = {}, endFrame = 300) {
   return testReplayDoc({
     frameIntervalMs: 1000 / FPS,
     frameCount: 301,

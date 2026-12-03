@@ -28,7 +28,9 @@
  */
 import type { ReplayDocument } from '@/lib/api/types'
 
+import type { ReplayActionReady } from '../../../lib/replay/filmActions'
 import { normalizeReplayDocument, type ReplayDocumentReady } from '../../../lib/replay/replayNormalize'
+import type { ReplayDamageReady } from '../../../lib/replay/replayReadyTypes'
 
 /**
  * Standalone port note: LevelUp reads this from the Go-written fixture manifest
@@ -49,15 +51,21 @@ type RosterEntry = NonNullable<ReplayDocument['roster']>[number]
  */
 export type TestRosterEntry = Omit<RosterEntry, 'seat'> & { seat?: number }
 
-/** Overrides accepted by [testReplayDoc]: the document, with a test roster. */
+/**
+ * Overrides accepted by [testReplayDoc]: the document, with a test roster, and the two lists the
+ * boundary DERIVES (`actions`, `damages`), given as rendering reads them: a test says which life
+ * acts, not which film player index the decoder wrote (`filmActions.test.ts` covers that join).
+ */
 export type TestReplayDocOverrides = Omit<Partial<ReplayDocument>, 'roster'> & {
   roster?: TestRosterEntry[]
+  actions?: ReplayActionReady[]
+  damages?: ReplayDamageReady[]
 }
 
 /** Minimal valid, normalized replay document — override what the test wants to see. */
 export function testReplayDoc(over: Partial<ReplayDocument> | TestReplayDocOverrides = {}): ReplayDocumentReady {
-  const { roster, ...rest } = over as TestReplayDocOverrides
-  return normalizeReplayDocument({
+  const { roster, actions, damages, ...rest } = over as TestReplayDocOverrides
+  const doc = normalizeReplayDocument({
     schemaVersion: SCHEMA_VERSION,
     matchId: 'm',
     titleSlug: 'halo_infinite',
@@ -67,4 +75,5 @@ export function testReplayDoc(over: Partial<ReplayDocument> | TestReplayDocOverr
     ...rest,
     ...(roster ? { roster: roster.map((r) => ({ ...r, seat: r.seat ?? r.filmIndex })) } : {}),
   })
+  return { ...doc, ...(actions ? { actions } : {}), ...(damages ? { damages } : {}) }
 }

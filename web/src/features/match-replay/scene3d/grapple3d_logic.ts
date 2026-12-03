@@ -10,7 +10,7 @@
  *
  * THE FLIGHT OF THE HOOK is the measured gap between the fire and the attach: the decoder reads
  * the pair 0.150 s apart, constant over its three witness films (p10 = p50,
- * `third_party/film-decoder/replay/grapple_lines.go`). The document does not say per line whether
+ * `replay/grapple_lines.go` of the film decoder module). The document does not say per line whether
  * its `t0` is a fire or an attach; on the local corpus every published pull has its fire read
  * (coverage `lightReads - unpairedFires == pulls`), so the window opens at the fire. A pull whose
  * fire was not read starts at the attach, and its hook would then land one flight late.

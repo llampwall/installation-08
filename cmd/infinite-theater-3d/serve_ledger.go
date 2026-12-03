@@ -138,7 +138,7 @@ func (h serverHandlers) handleLedger(w http.ResponseWriter, r *http.Request) {
 	if header, ok := ctxRes["header"].(contextJSON); ok {
 		t0 = int64Of(header["t0_ms"])
 	}
-	out := buildLedger(doc, events, t0)
+	out := buildLedger(&doc.ReplayDocument, events, t0)
 	out.MatchID = id
 	out.window(from, to)
 	writeJSON(w, http.StatusOK, out)
@@ -328,28 +328,28 @@ func (b *ledgerBuilder) shots() {
 }
 
 func (b *ledgerBuilder) damages() {
-	for i, d := range b.doc.Damages {
+	for i, d := range b.doc.Damage {
 		var actor *ledgerPlayer
 		facts := map[string]any{}
-		if d.By != nil {
-			actor = b.player(*d.By)
-			if *d.By == d.Slot {
+		if d.By != 0 {
+			actor = b.player(d.By)
+			if d.By == d.Slot {
 				facts["self"] = true
 			}
 		}
-		if d.Src != nil {
-			facts["src"] = *d.Src
+		if d.Effect != "" {
+			facts["effect"] = d.Effect
 		}
 		b.add(fmt.Sprintf("damage/%d", i), "damage", d.T, actor, b.player(d.Slot), "", facts)
 	}
 }
 
 func (b *ledgerBuilder) actions() {
-	for i, a := range b.doc.Actions {
+	for i, a := range filmActionsOf(b.doc) {
 		if a.Kind != "melee" && a.Kind != "throwStart" {
 			continue
 		}
-		b.add(fmt.Sprintf("action/%d", i), a.Kind, a.T, b.player(a.Slot), nil, "", map[string]any{"eventMs": a.Ms})
+		b.add(fmt.Sprintf("action/%d", i), a.Kind, a.T, b.player(a.Slot), nil, "", map[string]any{"eventMs": int64(a.Ms)})
 	}
 }
 

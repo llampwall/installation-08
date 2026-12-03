@@ -6,9 +6,7 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import type { ReplayDocument } from '@/lib/api/types'
-
-import { testReplayDoc } from '../test/testDoc'
+import { testReplayDoc, type TestReplayDocOverrides } from '../test/testDoc'
 import type { StagedLibrary } from './reloadManifest'
 import { stagedSoundEvents } from './stagedSound'
 
@@ -27,7 +25,7 @@ const STAGED: StagedLibrary = new Map([
 
 const ms = (frame: number) => (frame * 1000) / FPS
 
-function doc(over: Partial<ReplayDocument> = {}) {
+function doc(over: TestReplayDocOverrides = {}) {
   return testReplayDoc({
     frameIntervalMs: 1000 / FPS,
     frameCount: 301,

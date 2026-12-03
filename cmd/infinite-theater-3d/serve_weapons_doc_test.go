@@ -17,6 +17,7 @@ import (
 
 	"github.com/JGtm/halo-infinite-files-reader/mapvar"
 	"github.com/JGtm/halo-infinite-film-decoder/replay"
+	"github.com/llampwall/infinite-theater-3d/internal/build"
 )
 
 // testWeaponDoc is a small synthetic document whose weapons the embedded tables name:
@@ -156,7 +157,7 @@ func TestMapWeaponPadsFor(t *testing.T) {
 		t.Fatalf("confirmed pad: %+v", out.Pads[0])
 	}
 	// The spawner's own axes travel with it: a rack holds its weapon in this orientation.
-	if f, u := out.Pads[0].Forward, out.Pads[0].Up; len(f) != 3 || f[0] != 1 || len(u) != 3 || u[2] != 1 {
+	if f, u := out.Pads[0].Forward, out.Pads[0].Up; f == nil || f[0] != 1 || u == nil || u[2] != 1 {
 		t.Fatalf("confirmed pad axes: forward %v up %v", f, u)
 	}
 	if axisOf(mapvar.Vec3{}) != nil {
@@ -208,7 +209,7 @@ func TestMapWeaponPadsForEquipment(t *testing.T) {
 	if p, ok := got[0]; !ok || p.Family != "equipment" || p.X != 6.82 {
 		t.Fatalf("repulsor pad on the equipment spawn point: %+v (ok %v)", p, ok)
 	}
-	if p, ok := got[1]; !ok || p.Family != "equipment" || p.X != 17.7 || len(p.Up) != 3 {
+	if p, ok := got[1]; !ok || p.Family != "equipment" || p.X != 17.7 || p.Up == nil {
 		t.Fatalf("translocator pad on the powerup pad type: %+v (ok %v)", p, ok)
 	}
 	if p, ok := got[2]; !ok || p.Family != "powerup" {
@@ -280,7 +281,8 @@ func TestCheckWeaponTierJoin(t *testing.T) {
 func TestServedDocKeepsStoredFieldsAndAddsNew(t *testing.T) {
 	root := newFakeStore(t)
 	doc := testWeaponDoc()
-	raw, err := encodeReplayDocument(doc)
+	causes := []build.KillCause{{FeedMs: 30000, Killer: "1", Victim: "2", Class: "weapon", Category: "Headshot"}}
+	raw, err := encodeReplayDocument(&build.Document{ReplayDocument: *doc, KillCauses: causes})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -311,6 +313,11 @@ func TestServedDocKeepsStoredFieldsAndAddsNew(t *testing.T) {
 	if _, ok := fields["mapObjectives"]; ok {
 		t.Fatal("objectives present without a mode that asks for them")
 	}
+	// The application's own root key crosses the decode-enrich-encode pass untouched.
+	var gotCauses []build.KillCause
+	if err = json.Unmarshal(fields["killCauses"], &gotCauses); err != nil || len(gotCauses) != 1 || gotCauses[0] != causes[0] {
+		t.Fatalf("killCauses lost or altered by the enrichment: %s (err %v)", fields["killCauses"], err)
+	}
 	var got replay.ReplayDocument
 	if err = json.Unmarshal(out, &got); err != nil {
 		t.Fatal(err)
@@ -333,7 +340,7 @@ func TestServedDocNamesTitleSlug(t *testing.T) {
 	root := newFakeStore(t)
 	doc := testWeaponDoc()
 	doc.TitleSlug = ""
-	raw, err := encodeReplayDocument(doc)
+	raw, err := encodeReplayDocument(&build.Document{ReplayDocument: *doc})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -468,7 +475,7 @@ func TestPlacedWeaponCandidates(t *testing.T) {
 		return 0
 	}
 	pads, spots := placedWeaponCandidates(variant, nil, candidates, resolver)
-	if len(pads) != 1 || len(spots) != 1 || spots[0].Family != "placed" || spots[0].Pad != 0 || len(spots[0].Scale) != 3 || spots[0].Scale[1] != 3 || spots[0].Forward[0] != 1 || spots[0].Up[2] != 1 {
+	if len(pads) != 1 || len(spots) != 1 || spots[0].Family != "placed" || spots[0].Pad != 0 || spots[0].Scale == nil || spots[0].Scale[1] != 3 || spots[0].Forward[0] != 1 || spots[0].Up[2] != 1 {
 		t.Fatalf("placed candidates: pads=%+v spots=%+v", pads, spots)
 	}
 	if pads[0].X != candidates[0].X {

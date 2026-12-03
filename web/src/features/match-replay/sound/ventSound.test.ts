@@ -6,9 +6,7 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import type { ReplayDocument } from '@/lib/api/types'
-
-import { testReplayDoc } from '../test/testDoc'
+import { testReplayDoc, type TestReplayDocOverrides } from '../test/testDoc'
 import type { VentLibrary } from './reloadManifest'
 import { ventSoundEvents } from './ventSound'
 
@@ -44,7 +42,7 @@ const VENTS: VentLibrary = new Map([
 const ms = (frame: number) => (frame * 1000) / FPS
 
 /** A player on slot 1 for ten seconds, plasma pistol in hand. */
-function doc(over: Partial<ReplayDocument> = {}, endFrame = 300) {
+function doc(over: TestReplayDocOverrides = {}, endFrame = 300) {
   return testReplayDoc({
     frameIntervalMs: 1000 / FPS,
     frameCount: 301,

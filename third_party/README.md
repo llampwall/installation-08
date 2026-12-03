@@ -1,16 +1,16 @@
 # Upstream modules
 
-- `film-decoder/replay/map_weapon_pads.go` (LOCAL-CHANGE): publish the local scale of a directly placed Forge weapon in the served map-pad overlay.
 - `map-images/himap/bandit_strings_gamefiles_test.go` (LOCAL-CHANGE): checks the game's English and French Bandit names in the global localized strings.
 
 The source files below are as of 2026-11-13, with the documented changes noted per module. Each retains its own `go.mod`, license and notices. The listed h1 values are the Go module zip hashes, before the documented omissions. To compare against a future tag, download its module zip with `go mod download`, extract it outside this repository, and compare its module directory with the matching directory here, accounting for these omissions.
 
 | Directory | Upstream | Version | Zip hash | License |
 | --- | --- | --- | --- | --- |
-| film-decoder | https://github.com/JGtm/halo-infinite-film-decoder | v1.3.6 | `h1:CP7zIqapzMcHHam2aKBMsXAsaNgJCzjTWk27petIpxc=` | AGPL-3.0 |
 | map-images | https://github.com/JGtm/halo-infinite-map-images | v1.0.1 | `h1:Op1TrnECQKrCxOjWkI2Cb9WGf+S5nOikyap5eGZdPA=` | AGPL-3.0 |
 | files-reader | https://github.com/JGtm/halo-infinite-files-reader | v1.0.1 | `h1:sqD4leKw4x9yC+JdXWAVHOio6LOqF+VzKgcWZ5SL688=` | GPL-3.0-only (the whole module, `ooz` included) |
 | webview_go | https://github.com/webview/webview_go | v0.0.0-20240831120633-6173450d4dd6 | `h1:VQpB2SpK88C6B5lPHTuSZKb2Qee1QWwiFlC5CKY4AW0=` | MIT (webview.h and the Go bindings; `libs/mswebview2/include/WebView2.h` is Microsoft's own SDK header, 3-Clause BSD, see `libs/mswebview2/LICENSE`) |
+
+The film decoder (https://github.com/JGtm/halo-infinite-film-decoder, AGPL-3.0) is no longer vendored here: `go.mod` requires the published module at v1.6.1, with no `replace`. What the application kept for itself from the old copy lives in `internal/build` (the victory score table of `score_target.go`, the kill causes of `kill_causes.go`).
 
 `files-reader/ooz` uses cgo and requires a C/C++ toolchain.
 
@@ -74,126 +74,6 @@ module: `internal/meshopt` compiles its translation units with cgo (one `u_*.cpp
 and whose aoTuV packed codebook library it embeds unmodified. See
 [ww2ogg/NOTICE.md](ww2ogg/NOTICE.md).
 
-## Changes from upstream v1.3.6 (film-decoder)
-
-- `internal/grammar/score_keyframe_probe_test.go` (LOCAL-CHANGE): an opt-in probe of the score components in a local test film.
-
-The film-decoder module carries the LevelUp `feat/replay-3d` port on upstream v1.3.6.
-Document schema 125, facts schema 23. Local steps 113–122 were renumbered 116–125
-after upstream schema 115; see [the rebase inventory](REBASE-v1.3.6.md). Kept capabilities:
-
-- Full-rate tracks (`FullRateTrack`, `Track.FullRate`) with absolute-millisecond times,
-  independent of the 33 ms document grid.
-- Shot direction from the shooter's aim (`shots_visee.go`, `Shot.P`).
-- Aim-only samples for records without a position (`VehicleScan.Aims`).
-- Move stick readings from the control view.
-- Control-view stances: crouch, slide, jump derived from vertical velocity.
-- Shooter identification by control place.
-- Drawn weapon per slot (`DrawnWeapons`).
-- Damage events per slot (`Damages`).
-- Kill cause attribution (`KillCauses`).
-- Player gestures: reload, grenade throw, punch (`Actions` / `PlayerAction`).
-- Carried ammo reads per life and weapon slot (`AmmoReads`).
-- Sub-frame shot offset inside the document frame (`Shot.O`, computed against the
-  actual frame interval).
-- Blob codec `REPLAYINPUTS30` (upstream v1.3.6 ships `REPLAYINPUTS29`).
-- `filmcache` additions for a decode tool that receives an explicit manifest path outside
-  the cache layout: `ParseManifest` (renders the entries of a manifest file by its bytes,
-  the same `manifestJSON` shape as `Open`) and `NewSource` (a `Source` whose chunks read
-  from a caller-given folder, via a `direct` field on `Source` that `Chunk` consults before
-  the cache path). These serve `infinite-theater-3d decode --manifest <file>`; `Open` and
-  `OpenChunkDir` keep reconstructing the path from the cache layout and are unchanged.
-- `decfilm.LoadMapQuantCatalogBytes` (new file `decfilm/catalog_bytes.go`) reads the map
-  quantization catalog from its bytes, not a file path: the standalone embeds its reference
-  catalog in the binary (`go:embed`, `internal/refdata`). It lives in the facade so the
-  `profile` layer, whose sources are fingerprinted, stays identical to upstream.
-- `replay/projectiles.go` (LOCAL-CHANGE): `Projectile.Z` publishes the height of each
-  flight point (`projectiles[].z`, parallel to `p`), which the decoded sample always carried;
-  the 3D viewer draws grenade arcs and bounces through it. `SchemaVersion` 125 -> 126 with its
-  chronicle entry (`replay/document_chronicle.go`), the `structure_test.go` reason, the
-  regenerated `replay/testdata/document_shape.golden`, and the two size caps it moves in
-  `internal/depottest/taille_test.go`.
-- `replay/projectiles.go` (LOCAL-CHANGE): `Projectile.FullRate` publishes the flight AT THE
-  FILM'S RATE — every raw sample at its own instant, differential integer columns (the projectile
-  twin of `tracks[].fullRate`, schema 118) — so the 3D viewer interpolates grenade motion at
-  ~60 Hz instead of the 33 ms grid. `SchemaVersion` 126 -> 127 with its chronicle entry, the
-  `structure_test.go` reason, and the regenerated `replay/testdata/document_shape.golden`.
-  Covered by `replay/projectiles_plein_debit_test.go` (new).
-- `replay.ScoreTarget` (new file `replay/score_target_table.go`, LOCAL-CHANGE):
-  the `[score_target]` table of LevelUp's `regulation.toml`, measured per variant, ported
-  verbatim. The LevelUp application injects the table into `ScoreInput.TargetScore`; the
-  standalone has no config file, so the values live in this module and
-  `internal/build` sets the input from the match variant. An absent variant returns no
-  target (the timeline's safe fallback).
-- `replay.MapWeaponPadDTO.Forward` / `.Up` (`replay/map_weapon_pads.go`, LOCAL-CHANGE): the
-  spawner's own axes, optional, filled at request time by the standalone from the match's
-  `map.mvar`. The viewer holds a `rack` spawner's weapon still in that orientation. The field
-  sits in a request-time layer, so the baked fingerprint and `SchemaVersion` do not move; the
-  shape golden (`replay/testdata/document_shape.golden`) was regenerated for the stored shape.
-- Equipment pads (`replay/powerup_pads.go`, `ground_weapon_pads.go`, `build_ground_weapons.go`,
-  `catalog.go`, LOCAL-CHANGE): the `ti=37` pad lane kept only `powerup_*` families, so a pad
-  holding a carried equipment (Repulsor, Translocator, Drop Wall...) was never published. The
-  rule now keeps every manifest family except grenades and the objects the manifest marks
-  `deployed` (new `LabelCatalog.DeployedEquipment`, set by `internal/refdata`). Such a pad
-  publishes its family in `weaponPads[].weapon` (`repulsor`), with presence, cycle and dated
-  `padPickups` from the same machinery as power-up pads. The document shape and `SchemaVersion`
-  do not change; a stored document gains its equipment pads when it is rebuilt.
-- `filmshell/catalogue.go` (LOCAL-CHANGE): a second Stalker Rifle family id `0xadb78225`
-  (the standard Stalker Rifle, per the owner's 2026-11-15 correction) joins the weapon
-  catalogue as a second family per weapon, exactly like the Shock Rifle `0x1a22fee6`:
-  its own entry (`Stalker Rifle (standard)`; the bare name stays with `0xdaf193c7`),
-  the Stalker's timing (900/300), and a fusion to the base `Stalker Rifle`, so the
-  FormulaA canon (`weaponv3.knownWeaponHigh32`) recognizes its high-32. The model
-  library already serves `adb78225.glb` (built from the game's own `weap` tags), so
-  no model-key alias is needed.
-- `internal/grammar/projectile_attaches.go` (new, LOCAL-CHANGE), `recuperations.go` (one
-  field) and `movement_states.go` (one channel on the shared walk): `ScanProjectileAttaches`
-  returns the raw attach reads of the projectiles that stick (a ti=41 delta record whose
-  `object-parent-state` i10 opens the attached gate: parent handle, node, 3 x R(16) pose,
-  orientation, byte), read by the frame walk, which locates the record list after an event
-  list where the projectile bit scan cannot see it. Covered by
-  `internal/grammar/projectile_attaches_test.go` (the ti=41 i3 width and the i10 read on two
-  captured records) and the research instruments `stick_marche_research_test.go` and
-  `stick_i3_largeur_research_test.go` (`research` tag).
-- Stuck projectiles published (schema 128, facts schema 24): `replay/projectiles_attache.go`
-  (new) sets `Projectile.Attach` (`projectiles[].attach`: `fromFrame`, `parentSlot`, `node`,
-  `pose`) from the first attach read of each published flight, the pose dequantized as Halo
-  axes of the parent's node over [-2, 2] u (midpoint convention, range measured on 36 stuck
-  grenades in the viewer's animated skeleton; `web/.../attachCalibration.research.test.ts`).
-  The reads enter `FilmInputs`/`Options` (`ProjectileAttaches`, scanned in `film_scan_pont.go`,
-  observe step `projectileAttaches`) and the facts file (`filmfacts_attaches.go`). To keep
-  files under the 500-line cap, the section-1 complement codec moved unchanged to
-  `filmfacts_complement.go` and the `Options` defaults to `options_defauts.go`. Chronicle
-  v128, `structure_test.go` reason, regenerated `document_shape.golden`; covered by
-  `replay/projectiles_attache_test.go` (new) and `projectiles_attaches_research_test.go`
-  (`research` tag, also exports the cases the viewer harness reads).
-- The detonation of a throw without a published flight (schema 129, facts schema 25): a
-  point-blank stick replicates fewer than three positions, so no `Projectile` is published, the
-  throw has no `proj`, and its explosion was lost although the film writes it.
-  `internal/grammar/grenade_events.go` (LOCAL-CHANGE): `GrenadeThrow.Life`/`HasLife`, the handle
-  of the projectile the throw creates, read from the header of its NEW record (where
-  `scanGrenadeThrowsJusqua` already reads the slot); one more import (`types`), frozen in
-  `revision/ordre_imports_test.go`, and the grammar fingerprint re-pinned at constant revision
-  `grammar-2026-11-13.2` (`internal/grammar/testdata/grammar_rev.golden`). Covered by
-  `internal/grammar/grenade_life_test.go` (new). `replay/grenades_detonation.go` (new) sets
-  `Grenade.Deto` (`grenades[].deto`: `t`, `x`, `y`, `z`) on a throw without `proj` from the
-  detonation message naming that handle (reference + 0x400 = the projectile's slot, same
-  generation; measured 3,791 of 3,793 linked throws and 153 of 153 flights on 20 stored matches);
-  `buildGrenades` became a wrapper of `buildGrenadesEtDetonations`. The lives enter the facts
-  file in the section-1 complement (`filmfacts_lancers.go`). Chronicle v129, `structure_test.go`
-  reason, regenerated `document_shape.golden`, and the two size caps of
-  `internal/depottest/taille_test.go` (stale since schema 127); covered by
-  `replay/grenades_detonation_test.go` (new, the 9220185c game-winning stick).
-- `replay/ground_weapon_pads.go` (LOCAL-CHANGE): `ReplayDocument.PadCandidates`
-  (`padCandidates`, schema 130) publishes the single-apparition clusters the "a pad is a
-  recurrence" rule sets aside (`gwPadCandidates`): an item the map placed at rest that nobody took
-  never reappears and was dropped (the grapple, repulsor and thruster pads of match 0ace97d0).
-  They are not pads; the server promotes the ones a map pad or equipment spawn point confirms
-  (`promotePadCandidates`, `cmd/infinite-theater-3d/serve_weapons_doc.go`). `buildWeaponPads` is
-  unchanged and wraps `buildWeaponPadsAndCandidates`; the layer entry in `replay/layers.go`, chronicle
-  v130, `structure_test.go` reason, regenerated `document_shape.golden`, and the two size caps of
-  `internal/depottest/taille_test.go`; covered by `ground_weapon_pads_test.go`.
-- Log and error message text and slog attribute keys translated from French to English (files marked LOCAL-CHANGE); identifiers, comments and research/ unchanged. Second pass: remaining French slog attribute keys and values (coverage logging call sites the first pass missed), plus `diag.Signaler` diagnostic `Message`/`Attrs` text in `internal/grammar`, `internal/facts/fallback` and `internal/facts/objectives`. Left untranslated and documented in the pass's report: the `repli_*` fallback names (`internal/facts/fallback` registries) — they are published into `coverage.fallbacks[]`, referenced by golden test data and `FORMAT.md`, and renaming them is a wire-format change out of this pass's scope; and `Diagnostic.Code` constants (e.g. `grammar.grenade_couverture`) — structured codes compared in code, not prose. Third pass: the `repli_*` registry names still reached server.log as-is through `replay/fallbacks_publication.go`'s "fallback" attribute; `internal/facts/fallback/english_names.go` adds an English snake_case name per registry entry (checked exhaustively by `TestEveryRegistryEntryHasAnEnglishName`) and the log line, plus the "fallback triggered outside the registry" diagnostic, now use it, falling back to the raw name. `coverage.fallbacks[]` and the registry names themselves are unchanged.
 ## Omitted upstream files
 
 The upstream notices identify the following as game imagery or Forge assets. They are excluded under this project's no game-derived assets policy, regardless of corpus size:
@@ -205,7 +85,7 @@ The upstream notices identify the following as game imagery or Forge assets. The
 - `files-reader/hinavmesh/testdata/01af558d-53ab-4f05-ba68-92d805fc6260.navmesh.blob`
 - `files-reader/hinavmesh/testdata/df7dbf08-b8de-4ade-9d7f-1947128c9ae4.navmesh.blob`
 
-All module testdata totals are below 50 MiB. The decoder includes pseudonymized match recordings and derived fixtures, plus identifier and label tables and measured map bounds; its NOTICE documents their provenance, including identifiers read from installation headers. These are data and observations, not game meshes, textures, sounds or scripts. The upstream notices describe the omitted Forge files as public UGC downloads, not installation extracts; the reference image is Microsoft game imagery.
+All module testdata totals are below 50 MiB. The upstream notices describe the omitted Forge files as public UGC downloads, not installation extracts; the reference image is Microsoft game imagery.
 
 ## Changes from upstream (map-images v1.0.1, files-reader v1.0.1)
 

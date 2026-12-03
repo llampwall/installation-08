@@ -32,12 +32,12 @@ func buildOptions(ctx context.Context, matchID string, film *decfilm.Film, death
 	gates := replay.GardesDeLaVariante(stats.GameVariantName)
 	in.Zone.TeamByXUID = teams
 	if in.ScoreTarget == 0 {
-		if target, ok := replay.ScoreTarget(stats.GameVariantName); ok {
+		if target, ok := scoreTarget(stats.GameVariantName); ok {
 			in.ScoreTarget = target
 		}
 	}
 	pont := replay.NouveauPontParManche(recs, deathInstants(deaths), lines, nil)
-	kills, matchKills, causes := killRefs(killsource, deaths)
+	kills, matchKills := killRefs(killsource, deaths)
 	return replay.Options{
 		MapQuant:         &entry,
 		Zone:             in.Zone,
@@ -55,7 +55,6 @@ func buildOptions(ctx context.Context, matchID string, film *decfilm.Film, death
 		NeutralDeaths:    neutralDeaths(ctx, matchID, killsource),
 		Kills:            kills,
 		MatchKills:       matchKills,
-		KillCauses:       causes,
 		ProfilDeBalayage: profileOf(killsource),
 		Labels:           refdata.Labels(),
 		EquipmentEnergy:  refdata.EquipmentEnergy(),
@@ -186,20 +185,19 @@ func neutralDeaths(ctx context.Context, matchID string, res *decfilm.Result) []r
 	return out
 }
 
-// killRefs resolves, from the SAME killsource pass, the three kill entries the document
-// consumes: the equipment-episode kills, the bomb-carrier pairs and the kill causes. The
+// killRefs resolves, from the SAME killsource pass, the two kill entries the document
+// consumes: the equipment-episode kills and the bomb-carrier pairs. The
 // resolution is entirely film-native: the killer, assist and victim gamertags are resolved
 // to xuids against the film's own death feed (each death record carries both the victim's
 // xuid and gamertag), exactly as LevelUp does. Without a killsource decode, or with the
 // line-by-line gate closed, the entries are zero: the document publishes the silence.
-func killRefs(res *decfilm.Result, deaths []types.Death) (replay.KillsInput, replay.MatchKillsInput, []replay.KillCause) {
+func killRefs(res *decfilm.Result, deaths []types.Death) (replay.KillsInput, replay.MatchKillsInput) {
 	if res == nil || !res.LineByLinePublishable() {
-		return replay.KillsInput{}, replay.MatchKillsInput{}, nil
+		return replay.KillsInput{}, replay.MatchKillsInput{}
 	}
 	byGamertag, _ := gamertagXUIDIndex(deaths)
 	refs := make([]replay.EquipmentKillRef, 0, len(res.Kills))
 	pairs := make([]replay.KillRef, 0, len(res.Kills))
-	causes := make([]replay.KillCause, 0, len(res.Kills))
 	for _, k := range res.Kills {
 		killer, ok := byGamertag[k.Feed.Killer]
 		if !ok {
@@ -212,21 +210,12 @@ func killRefs(res *decfilm.Result, deaths []types.Death) (replay.KillsInput, rep
 			}
 		}
 		refs = append(refs, ref)
-		cause := replay.KillCause{
-			FeedMs:   k.TimeMS,
-			Killer:   formatXUID(killer),
-			Class:    string(k.Source.Class),
-			Category: categoryOf(k.Source.Category),
-		}
-		victim, vok := byGamertag[k.Victim]
-		if vok {
-			cause.Victim = formatXUID(victim)
+		if victim, ok := byGamertag[k.Victim]; ok {
 			pairs = append(pairs, replay.KillRef{KillerXUID: killer, VictimXUID: victim, TimeMS: int64(k.TimeMS)})
 		}
-		causes = append(causes, cause)
 	}
 	return replay.KillsInput{Read: true, Kills: refs, Paths: deathsPaths(res)},
-		replay.MatchKillsInput{Read: true, Kills: pairs, Dropped: len(res.Kills) - len(pairs)}, causes
+		replay.MatchKillsInput{Read: true, Kills: pairs, Dropped: len(res.Kills) - len(pairs)}
 }
 
 // gamertagXUIDIndex builds the gamertag -> xuid table from the film's death feed. A gamertag
@@ -263,19 +252,6 @@ func deathsPaths(res *decfilm.Result) *replay.DeathsPathsCoverage {
 
 func pathTally(s decfilm.PathStats) replay.DeathsPathTally {
 	return replay.DeathsPathTally{Population: s.Population, Matched: s.Matched, Published: s.Published}
-}
-
-// categoryOf renders the damage modifier under its engine name (the stable identifiers of
-// the document contract), empty when it is None.
-func categoryOf(c decfilm.Category) string {
-	names := []string{"None", "Headshot", "HeadshotMultiplier", "SilentMelee", "CollisionDamage", "AttachedDamage", "WeakSpot", "ChainedProjectile", "SweetHeat", "VehicleTransferDamage"}
-	if c < 0 || int(c) >= len(names) {
-		return ""
-	}
-	if c == decfilm.CategoryNone {
-		return ""
-	}
-	return names[c]
 }
 
 // profileOf is the scan profile the killsource pass calibrated on THIS film; nil when the

@@ -53,7 +53,9 @@ func TestStoredReplaySchemaVersion(t *testing.T) {
 	}
 }
 
-// TestRecodeReady — ready says the stored document is at the current schema (or above).
+// TestRecodeReady — ready says the stored document is at the current schema, exactly: a
+// document above it (a build of the application that shipped a decoder copy numbered
+// higher) is not ready either.
 func TestRecodeReady(t *testing.T) {
 	root := newFakeStore(t)
 	if recodeReady(root, "abc") {
@@ -62,6 +64,10 @@ func TestRecodeReady(t *testing.T) {
 	writeReplayWithSchema(t, root, "abc", replay.SchemaVersion-1)
 	if recodeReady(root, "abc") {
 		t.Fatal("a document below the current schema is not ready")
+	}
+	writeReplayWithSchema(t, root, "abc", replay.SchemaVersion+3)
+	if recodeReady(root, "abc") {
+		t.Fatal("a document above the current schema (an earlier decoder copy's number) is not ready")
 	}
 	writeReplayWithSchema(t, root, "abc", replay.SchemaVersion)
 	if !recodeReady(root, "abc") {

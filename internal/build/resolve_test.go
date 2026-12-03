@@ -189,12 +189,12 @@ func TestNeutralDeathsRefusedWithoutPublishability(t *testing.T) {
 
 // TestKillRefsNilPass — no killsource decode: zero kill entries, not a panic.
 func TestKillRefsNilPass(t *testing.T) {
-	kills, matchKills, causes := killRefs(nil, nil)
+	kills, matchKills := killRefs(nil, nil)
 	if kills.Read {
 		t.Fatal("nil pass: KillsInput.Read must be false")
 	}
-	if matchKills.Read || causes != nil {
-		t.Fatalf("nil pass: expected zero match kills and no causes, got %v %v", matchKills, causes)
+	if matchKills.Read {
+		t.Fatalf("nil pass: expected zero match kills, got %v", matchKills)
 	}
 }
 
